@@ -83,7 +83,7 @@ func (v Verdict) Print(w io.Writer, title, confirm string) {
 	if v.OK() {
 		fmt.Fprintf(w, "OVERALL: PASS (machine checks). %s\n", confirm)
 	} else {
-		fmt.Fprintln(w, "OVERALL: FAIL — paste this block and the log above.")
+		fmt.Fprintln(w, "OVERALL: FAIL — see the failed checks and the log above.")
 	}
 	fmt.Fprintln(w, strings.Repeat("=", 48))
 }

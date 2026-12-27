@@ -11,9 +11,8 @@ import (
 	"github.com/yoxcu/rtc-bridge/pkg/media"
 )
 
-// maxCameras is how many people's cameras a call shows at once (m8b-plan D73, the user's
-// answer to question 3): what Element shows on one page, and what the server's upstream
-// carries.
+// maxCameras is how many people's cameras a call shows at once (m8b-plan D73):
+// what Element shows on one page, and what the server's upstream carries.
 const maxCameras = 6
 
 // cameras gives the people's cameras their places, first come first served: whoever sends

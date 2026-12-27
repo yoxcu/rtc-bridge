@@ -25,7 +25,7 @@ func TestVerdictPrint(t *testing.T) {
 
 	b.Reset()
 	append(v, Check{Name: "c", What: "broken"}).Print(&b, "T", "Listen.")
-	if !strings.Contains(b.String(), "[FAIL] c ") || !strings.Contains(b.String(), "OVERALL: FAIL — paste this block") {
+	if !strings.Contains(b.String(), "[FAIL] c ") || !strings.Contains(b.String(), "OVERALL: FAIL — see the failed checks") {
 		t.Fatal(b.String())
 	}
 }

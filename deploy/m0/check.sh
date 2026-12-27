@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Read-only verification of a MatrixRTC (LiveKit + lk-jwt-service) deployment, from the outside in.
-# Works for deploy/m0 AND for any other layout: the JWT-service and SFU URLs are taken from what the
+# Works for this example and any other layout: the JWT-service and SFU URLs are taken from what the
 # homeserver advertises (rtc/transports, .well-known) and what /sfu/get returns, not assumed.
 # Needs: bash, curl, jq, openssl, coreutils. Best run from a machine OUTSIDE the LiveKit host's network.
 #   export MATRIX_TOKEN='<access token of a normal test user>'   # Element Web: Settings > Help & About
 #   export TEST_ROOM_ID='!abc:example.com'
-#   SERVER_NAME=example.com HS_HOST=matrix.example.com ./m0-check.sh     # or put them in ./.env
+#   SERVER_NAME=example.com HS_HOST=matrix.example.com ./check.sh     # or put them in ./.env
 # Optional: LIVEKIT_KEY + LIVEKIT_SECRET (enables the auto_create test), NODE_IP (ICE TCP probe target),
 #           LK_SERVICE_URL (override the discovered livekit_service_url).
 # Side effects: requests one OpenID token (expires in 1 h) and makes lk-jwt-service create an empty
@@ -25,7 +25,7 @@ done
 LIVEKIT_KEY=${LIVEKIT_KEY:-} LIVEKIT_SECRET=${LIVEKIT_SECRET:-} NODE_IP=${NODE_IP:-} RTC_HOST=${RTC_HOST:-}
 
 HS="https://${HS_HOST}"
-DEVICE=M0CHECK
+DEVICE=RTCCHECK
 failed=0
 pass() { printf '\e[32mPASS\e[0m  %s\n' "$*"; }
 fail() { printf '\e[31mFAIL\e[0m  %s\n' "$*"; failed=1; }
@@ -135,10 +135,10 @@ else
     [[ $(jq -r .video.canPublish <<<"$claims") == true ]] && pass "canPublish (server is full-access)" \
       || fail "canPublish false -> LIVEKIT_FULL_ACCESS_HOMESERVERS must contain $SERVER_NAME"
     req2=$(jq -n --arg room "$TEST_ROOM_ID" --arg u "$USER_ID" --arg dev "$DEVICE" --argjson oid "$OPENID" \
-      '{room_id:$room, slot_id:"m.call#ROOM", openid_token:$oid, member:{id:"m0check", claimed_user_id:$u, claimed_device_id:$dev}}')
+      '{room_id:$room, slot_id:"m.call#ROOM", openid_token:$oid, member:{id:"rtccheck", claimed_user_id:$u, claimed_device_id:$dev}}')
     get -X POST -H 'Content-Type: application/json' -d "$req2" "$SVC/get_token"
     [[ $code == 200 && -n $(jq -r '.jwt // empty' <<<"$body" 2>/dev/null) ]] && pass "/get_token returned a token" \
-      || warn "/get_token: HTTP $code $(head -c 300 <<<"$body") (Element Call falls back to /sfu/get; needed later for Matrix 2.0 mode)"
+      || warn "/get_token: HTTP $code $(head -c 300 <<<"$body") (Element Call falls back to /sfu/get; only Matrix 2.0 mode needs it)"
   else
     case $code in
       401) h="(lk-jwt-service could not verify the OpenID token via federation userinfo from ITS host; it caches the .well-known/matrix/server result 1 h: docker compose restart lk-jwt)";;
@@ -169,7 +169,7 @@ if [[ -n $LIVEKIT_KEY && -n $LIVEKIT_SECRET ]]; then
   # Self-signed token for a room nobody created: must be refused because auto_create is false.
   now=$(date +%s)
   hdr=$(printf '{"alg":"HS256","typ":"JWT"}' | b64url_enc)
-  pl=$(jq -cn --arg iss "$LIVEKIT_KEY" --argjson n "$now" '{iss:$iss,sub:"m0check",nbf:($n-300),exp:($n+300),video:{roomJoin:true,room:("m0check-absent-\($n)")}}' | b64url_enc)
+  pl=$(jq -cn --arg iss "$LIVEKIT_KEY" --argjson n "$now" '{iss:$iss,sub:"rtccheck",nbf:($n-300),exp:($n+300),video:{roomJoin:true,room:("rtccheck-absent-\($n)")}}' | b64url_enc)
   sig=$(printf '%s.%s' "$hdr" "$pl" | openssl dgst -sha256 -hmac "$LIVEKIT_SECRET" -binary | b64url_enc)
   get -H "Authorization: Bearer $hdr.$pl.$sig" "$SFU_HTTP/rtc/validate"
   [[ $code == 404 ]] && pass "auto_create is off (unknown room -> 404)" \
@@ -191,5 +191,5 @@ else
   else fail "tcp $ice:7881 not reachable from here (ICE/TCP fallback; ignore if your rtc.tcp_port differs)"; fi
 fi
 
-echo; (( failed )) && echo "Some checks FAILED - paste this output back." || echo "All checks passed."
+echo; (( failed )) && echo "Some checks FAILED." || echo "All checks passed."
 exit $failed

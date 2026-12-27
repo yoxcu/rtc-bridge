@@ -82,7 +82,7 @@ func (b *logBuf) String() string {
 const failedMsg = "sending your camera to WhatsApp failed: no picture for the rest of the call"
 
 // parity is the parity scheme with no fallback on: the knobs of every test but a
-// fallback's own, whichever fallback the constants turn on after a the test server block.
+// fallback's own, whichever fallback the constants turn on after a live test.
 var parity = knobs{}
 
 // harness is a Stage with the fake ffmpeg in mode (mode "": the pipe's own command, the

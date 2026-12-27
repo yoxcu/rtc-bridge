@@ -24,7 +24,7 @@ import (
 // Nothing it prints names a number, a group's ID or the subject (D56).
 
 // answerGroupTitle heads wa-test -answer-group's verdict block.
-const answerGroupTitle = "M8 wa-test -answer-group result"
+const answerGroupTitle = "wa-test -answer-group result"
 
 // exitWatch is how long after our exit an end of the call is waited for.
 const exitWatch = 30 * time.Second
@@ -89,7 +89,7 @@ func (a groupAnswer) call(ctx context.Context, sess *wa.Session, record string, 
 		v := append(info, probe.Check{Info: true, Name: "end reason",
 			What: fmt.Sprintf("%s, after %.1f s of ringing", orDefault(leg.EndReason(), "(empty)"), over.Sub(rang).Seconds())})
 		v = append(append(v, w.signalling()...), inv.verdict(ctx, over, leg.EndReason(), time.Time{})...)
-		v.Print(os.Stdout, answerGroupTitle, "Still note what each phone showed (docs/m8.md).")
+		v.Print(os.Stdout, answerGroupTitle, "Still note what each phone showed.")
 		if !v.OK() {
 			return c, 1
 		}

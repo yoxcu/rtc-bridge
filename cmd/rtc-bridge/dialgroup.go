@@ -22,7 +22,7 @@ import (
 // group's ID or the subject (D56).
 
 // dialGroupTitle heads wa-test -dial-group's verdict block.
-const dialGroupTitle = "M8 wa-test -dial-group result"
+const dialGroupTitle = "wa-test -dial-group result"
 
 // groupBySubject is the one group among groups (the account's) whose subject is
 // subject, exactly. Its errors name neither the subject nor a group.
@@ -94,7 +94,7 @@ func dialGroupCall(ctx context.Context, sess *wa.Session, subject, record string
 		Msg("calling the group: answer on a member's phone (or decline, or Ctrl+C to cancel)")
 	info := probe.Verdict{{Info: true, Name: "group", What: fmt.Sprintf("%s: %d other members, %s", masked, len(targets), kind)}}
 	now, code, accepted := awaitAccept(ctx, leg, dialed, bridge.DefaultDialTimeout, info, dialGroupTitle,
-		"Still note what each phone showed (docs/m8.md).", w.signalling)
+		"Still note what each phone showed.", w.signalling)
 	if !accepted {
 		w.close()
 		return c, code

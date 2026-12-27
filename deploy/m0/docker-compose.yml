@@ -1,4 +1,4 @@
-# Milestone 0: MatrixRTC backend (LiveKit SFU + lk-jwt-service) for an existing Synapse.
+# MatrixRTC backend (LiveKit SFU + lk-jwt-service) for an existing Synapse.
 # Both services use host networking: LiveKit needs its ICE ports 1:1 on the public IP, and
 # lk-jwt-service must reach https://${RTC_HOST} (Twirp CreateRoom) and the homeserver's
 # federation OpenID endpoint the same way the internet does.

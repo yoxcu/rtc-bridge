@@ -74,9 +74,8 @@ func connectPeople(from, to Leg) {
 // they cannot have a tile; any other error is tried again.
 type PersonJoin func(ctx context.Context, person string, video VideoMode) (call MatrixCall, unmark func(), err error)
 
-// ErrNoGhost is PersonJoin's result for a person without a ghost in the room (m8b-plan,
-// the user's answer to question 6): no failure, they are heard on the bot's track until
-// they leave.
+// ErrNoGhost is PersonJoin's result for a person without a ghost in the room (m8b-plan):
+// no failure, they are heard on the bot's track until they leave.
 var ErrNoGhost = errors.New("the room has no ghost for this person")
 
 const (

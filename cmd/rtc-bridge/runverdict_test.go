@@ -238,10 +238,10 @@ func TestRunVerdictOutboundAnswered(t *testing.T) {
 			t.Errorf("inbound line in an outbound verdict: %+v", c)
 		}
 	}
-	if got := outgoing.title(out); got != "M4 call result (answered)" {
+	if got := outgoing.title(out); got != "outgoing call result (answered)" {
 		t.Fatal(got)
 	}
-	if got := incoming.title(out); got != "M3 call result (answered)" {
+	if got := incoming.title(out); got != "incoming call result (answered)" {
 		t.Fatal(got)
 	}
 	if c := confirmText(out, outgoing, false); !strings.Contains(c, "the callee and the Element user") {
@@ -332,7 +332,7 @@ func TestRunVerdictOutboundUnanswered(t *testing.T) {
 	if c := find(v, "duration"); c.What != "91.5 s from the command to the end" {
 		t.Fatal(c.What)
 	}
-	if c := confirmText(bridge.Outcome{Result: bridge.Missed}, outgoing, false); !strings.Contains(c, "docs/m4.md") {
+	if c := confirmText(bridge.Outcome{Result: bridge.Missed}, outgoing, false); !strings.Contains(c, "callee's phone") {
 		t.Fatal(c)
 	}
 }

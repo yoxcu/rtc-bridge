@@ -52,10 +52,10 @@ func runWATest(args []string) int {
 		"after the media start, so the leg asks the phone to switch to video (state 11, m7-plan D31); 0 = never")
 	cameraToggle := fs.Duration("camera-toggle", 0, "with -video and a clip: turn our camera off (state 6) this long after the media "+
 		"start, on (state 1) as long after that, and so on; with -start-video off once this long after it came on, and nothing more; 0 = never")
-	dialGroup := fs.String("dial-group", "", "M8 (m8-plan S2): call the WhatsApp group of this account whose subject is exactly this, "+
+	dialGroup := fs.String("dial-group", "", "call the WhatsApp group of this account whose subject is exactly this, "+
 		"a voice call (a 1:1 call if it has one other member), instead of waiting for a call; nothing printed names the group; "+
 		"each person heard gets a line in the result and a WAV beside -record's (…-p1.wav, …)")
-	answerGroup := fs.String("answer-group", "", "M8 (D76): wait for a voice call that someone starts in the WhatsApp group of this "+
+	answerGroup := fs.String("answer-group", "", "wait for a voice call that someone starts in the WhatsApp group of this "+
 		"account whose subject is exactly this, and answer it after -answer-delay; every other call is left alone; "+
 		"the result and the WAVs are -dial-group's")
 	decline := fs.Bool("decline", false, "with -answer-group: decline the call after -answer-delay instead of answering it, as the bridge does: "+
@@ -63,7 +63,7 @@ func runWATest(args []string) int {
 	pauseMedia := fs.String("pause-media", "", "once the call is up, send the phone nothing at all for each of these durations in turn "+
 		"(e.g. 10s,25s,40s), with 15 s of the normal audio around each, to see when it shows \"Reconnecting\" and whether it "+
 		"hangs up; without -max-duration the call lasts as long as they need")
-	watch := fs.Bool("watch", false, "M8 (m8-plan S0c): only watch: log every call stanza and call-log record this device receives, "+
+	watch := fs.Bool("watch", false, "only watch: log every call stanza and call-log record this device receives, "+
 		"masked, on stdout, until Ctrl+C; no meowcaller, so it answers and sends nothing for a call")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -339,7 +339,7 @@ func answerCall(ctx context.Context, sess *wa.Session, caller types.JID, delay t
 		}
 		log.Info().Msg("answered")
 	}
-	title := fmt.Sprintf("M1 wa-test result (answer-delay %s)", delay)
+	title := fmt.Sprintf("wa-test result (answer-delay %s)", delay)
 	if vp != nil {
 		title = "wa-test -video result"
 	}
@@ -390,7 +390,7 @@ func sameAccount(peer, caller types.JID, lid func(types.JID) types.JID) bool {
 
 // dialTitle heads wa-test -dial's verdict block; videoDialTitle with -video.
 const (
-	dialTitle      = "M4a wa-test -dial result"
+	dialTitle      = "wa-test -dial result"
 	videoDialTitle = "wa-test -dial -video result"
 )
 
@@ -424,7 +424,7 @@ func dialCall(ctx context.Context, sess *wa.Session, number string, vp *videoPro
 	dialed := time.Now()
 	log.Info().Str("callee", callee).Msg("calling: answer on the phone (or decline, or Ctrl+C to cancel)")
 	info := probe.Verdict{{Info: true, Name: "callee", What: callee}}
-	now, code, ok := awaitAccept(ctx, leg, dialed, 0, info, title, "Still note what the phone showed (docs/m4.md).", nil)
+	now, code, ok := awaitAccept(ctx, leg, dialed, 0, info, title, "Still note what the phone showed.", nil)
 	if !ok {
 		return c, code
 	}
@@ -462,7 +462,7 @@ func awaitAccept(ctx context.Context, leg ringingLeg, dialed time.Time, ring tim
 		// A refused offer is run's *failed*: the one unanswered end that fails.
 		took := probe.Check{Pass: true, Name: "WhatsApp took the offer", What: "not refused by its server"}
 		if leg.Refused() {
-			took = probe.Check{Name: took.Name, What: "refused: " + leg.EndReason() + " (docs/m4.md fallback 4)"}
+			took = probe.Check{Name: took.Name, What: "refused: " + leg.EndReason()}
 		}
 		v := append(info,
 			probe.Check{Info: true, Name: "result", What: "not answered"},

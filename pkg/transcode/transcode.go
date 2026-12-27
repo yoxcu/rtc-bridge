@@ -29,7 +29,7 @@ import (
 	"github.com/yoxcu/rtc-bridge/pkg/media"
 )
 
-// The fallbacks for the test server blocks' answers (m7-plan §7), one constant each.
+// The fallbacks for the live tests' results (m7-plan §7), one constant each.
 const (
 	// sourceKeys is D25's fallback (draft A's contract): IDRs at the VP8 key frames
 	// (-force_key_frames source, -g 20, frame-count pts), and WhatsApp's request becomes
