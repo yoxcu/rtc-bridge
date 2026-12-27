@@ -227,7 +227,7 @@ func (t *tiles) roomMember(user id.UserID, joined bool) {
 
 func (t *tiles) loop() {
 	defer close(t.over)
-	tick := time.NewTicker(time.Second) // the grace and the retries
+	tick := time.NewTicker(time.Second) // the retries and our own tile
 	defer tick.Stop()
 	stopping, stopped := t.stopping, false
 	for {
@@ -243,6 +243,14 @@ func (t *tiles) loop() {
 		case <-stopping:
 			stopping, stopped = nil, true
 		}
+	}
+}
+
+// wake makes loop look again.
+func (t *tiles) wake() {
+	select {
+	case t.ops <- func() {}:
+	case <-t.over:
 	}
 }
 
@@ -273,6 +281,7 @@ func (t *tiles) pass(now time.Time, stopped bool) {
 			x.missing = time.Time{}
 		case x.missing.IsZero():
 			x.missing = now
+			time.AfterFunc(tileGrace, t.wake)
 		}
 		if stopped || x.gone(now) {
 			switch x.state {
@@ -361,9 +370,13 @@ func (t *tiles) open(x *tile) {
 	x.ctx, x.cancel = context.WithCancel(context.Background())
 	ctx, id := x.ctx, x.who.ID()
 	go func() {
+		began := time.Now()
 		call, unmark, err := t.join(ctx, id, t.video)
+		joined := time.Now()
+		var connected time.Time
 		if err == nil {
-			if err = call.ConnectMedia(ctx, t.codec); err == nil {
+			err = call.ConnectMedia(ctx, t.codec)
+			if connected = time.Now(); err == nil {
 				err = waitHeard(ctx, call)
 			}
 			if err != nil {
@@ -375,7 +388,9 @@ func (t *tiles) open(x *tile) {
 			t.ops <- func() { t.failed(x, err) }
 			return
 		}
-		t.ops <- func() { t.opened(x, call, unmark) }
+		took := zerolog.Dict().Int64("membership_ms", joined.Sub(began).Milliseconds()).
+			Int64("media_ms", connected.Sub(joined).Milliseconds()).Int64("heard_ms", time.Since(connected).Milliseconds())
+		t.ops <- func() { t.opened(x, call, unmark, took) }
 		<-call.Done()
 		select {
 		case t.ops <- func() { t.lost(x, call, call.EndReason()) }:
@@ -408,8 +423,9 @@ func waitHeard(ctx context.Context, call MatrixCall) error {
 	return nil
 }
 
-// opened hands x's voice from the bot's track to the tile, and their camera to it.
-func (t *tiles) opened(x *tile, call MatrixCall, unmark func()) {
+// opened hands x's voice from the bot's track to the tile, and their camera to it. took is
+// how long each step of the open was, for the log.
+func (t *tiles) opened(x *tile, call MatrixCall, unmark func(), took *zerolog.Event) {
 	x.call, x.unmark = call, unmark
 	if x.ctx.Err() != nil { // given up meanwhile; whoever is back gets a new one
 		t.close(x, "given up while joining")
@@ -426,7 +442,7 @@ func (t *tiles) opened(x *tile, call MatrixCall, unmark func()) {
 		s.Opened++
 		s.Most = max(s.Most, t.up)
 	})
-	x.log.Info().Msg("a person has their own tile")
+	x.log.Info().Dict("took", took).Msg("a person has their own tile")
 }
 
 func (t *tiles) failed(x *tile, err error) {

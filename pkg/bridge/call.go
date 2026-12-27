@@ -463,7 +463,7 @@ func (r *callState) over() {
 			Int("mx_camera_frames", mx.Frames).Int("mx_camera_dropped", mx.Dropped).Int("mx_plis", mx.PLIs).
 			Int("mx_camera_switches", v.switches).Str("mx_camera_size", fmt.Sprintf("%dx%d", mx.W, mx.H)).
 			Int("transcode_frames", vp8.Frames).Int("transcode_starts", vp8.Starts).Int("transcode_dropped", vp8.Dropped).
-			Int("transcode_idr_deferred", vp8.IDRDeferred).Int("transcode_idr_late", vp8.IDRLate)
+			Int("transcode_idrs", vp8.IDRs).Int("transcode_idr_deferred", vp8.IDRDeferred).Int("transcode_idr_late", vp8.IDRLate)
 		if vp8.Failed {
 			e.Bool("transcode_failed", true)
 		}

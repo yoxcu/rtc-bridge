@@ -251,10 +251,11 @@ func TestTileComesAndGoes(t *testing.T) {
 			t.Errorf("stats %+v", s)
 		}
 
+		time.Sleep(300 * time.Millisecond) // between two of the loop's ticks
 		c.leave(a)
 		time.Sleep(tileGrace - time.Millisecond)
 		c.want(t, "A", opened...)
-		time.Sleep(time.Second)
+		time.Sleep(time.Millisecond) // and no later
 		c.want(t, "A", steps(opened, left5)...)
 		c.want(t, "B", opened...)
 		if s := bot.Stats().Tiles; s != (TileStats{Most: 2}) {
@@ -396,12 +397,18 @@ func TestTileBound(t *testing.T) {
 func TestTileHeard(t *testing.T) {
 	crowdTest(t, func(t *testing.T, c *crowd, bot *matrixCall, logs *logBuf) {
 		c.unheard = true
+		c.onMedia = func(context.Context, string) error { time.Sleep(200 * time.Millisecond); return nil }
 		waiting := []string{"join", "connect"}
 		c.enter(c.person("A"))
-		time.Sleep(tileHeard - time.Millisecond)
+		time.Sleep(200*time.Millisecond + tileHeard - time.Millisecond)
 		c.want(t, "A", waiting...)
 		close(c.call("A").heard)
 		c.want(t, "A", opened...)
+		took := map[string]any{"membership_ms": 0.0, "media_ms": 200.0, "heard_ms": 2999.0}
+		if lines := logs.lines("a person has their own tile"); len(lines) != 1 || !reflect.DeepEqual(lines[0]["took"], took) {
+			t.Errorf("lines %v, want one that took %v", lines, took)
+		}
+		c.onMedia = nil
 
 		c.enter(c.person("B"))
 		time.Sleep(tileHeard - time.Millisecond)

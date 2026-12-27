@@ -224,7 +224,7 @@ func TestInboundVideo(t *testing.T) {
 			"tx_keyframe_max_ms": 120.0, "camera_on": 1.0, "camera_off": 1.0, "camera_upgrade_sent": 2.0,
 			"camera_upgrade_accepted": 1.0, "camera_upgrade_declined": 1.0, "mx_camera_frames": 22.0,
 			"mx_camera_dropped": 1.0, "mx_plis": 2.0, "mx_camera_switches": 1.0, "mx_camera_size": "640x360",
-			"transcode_frames": 20.0, "transcode_starts": 1.0, "transcode_dropped": 2.0, "transcode_idr_deferred": 1.0,
+			"transcode_frames": 20.0, "transcode_starts": 1.0, "transcode_dropped": 2.0, "transcode_idrs": 2.0, "transcode_idr_deferred": 1.0,
 			"transcode_idr_late": 0.0} {
 			if line[key] != want {
 				t.Errorf("call over %s = %v, want %v", key, line[key], want)

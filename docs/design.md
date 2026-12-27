@@ -628,7 +628,7 @@ on `m8-cameras` only: blocks 9-11).
 - **D68 — whom a call is for (D46) also decides who is heard and seen.** The bot hears only you, a tile hears nobody:
   no echo of the tiles into WhatsApp, and no second mechanism against it.
 - **D69 — tiles are for people who are connected,** not for those still being rung. Someone missing from the roster
-  keeps theirs for 5 s, because rosters flicker.
+  keeps theirs for 5 s, because rosters flicker; their camera goes off at once (D89).
 - **D70 — the bot's tile hides while tiles carry everyone.** It comes back at once for someone without a ghost in the
   room, who will never have a tile; when someone whose tile opens or was lost has lacked one for 5 s; and when nobody is
   left. Until it is back, whoever has no tile is not heard: about 0.3 s for a newcomer without a ghost, about 4 s for
@@ -947,7 +947,8 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
   - **The end:** a lost relay ends every call as `media_lost`, 1:1 ones too, except an incoming one nobody has answered:
     that rings on, and WhatsApp is told nothing. A device that is busy no longer ends a call
     we placed. A decline on your phone ends a ringing 1:1 call when the caller's terminate comes.
-  - **Muting:** the library tells the contact once that we are not muted; we never mute.
+  - **Muting:** in a 1:1 call we placed, the library tells the contact once that we are not muted; we never mute. For
+    group calls: D88.
   - **Kept, though the library has something like it:** our 45 s limit for old offers, by the offer's own time, because
     the library goes by a queue time whose meaning is an assumption; and `admit` instead of the library's offer gate,
     because whether a call is bridged is decided after the offer (calls off, busy), so a group call that is not has to
@@ -967,6 +968,24 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     A stanza has only the phone's position. If the camera is switched while a value holds, that one is wrong until the phone is
     turned. The log line `video RTP extension` shows whether the packets say it in another form; only if not is it worth
     guessing the side from pairs of stanzas.
+
+- **D88 — a group call hears our state again when someone comes,** as native clients repeat theirs after every join and
+  leave. The library does it (`repeatOurState`), 0.4 s after a member joined or a new key came, where it already asks our
+  encoder for a key frame: the microphone, and in a video call the camera, on (1) or stopped (6), never 0, which makes it a
+  voice call (D84). Our camera state machine here is unchanged; 1:1 calls send what they did.
+  - **Why:** whoever joined later was told neither. In the test the phone showed our tile as reconnecting, without a picture,
+    while the call had three. **The cause is not known:** turning our camera off and on did not help then, so this may not either.
+  - **What the relay tells us** was thrown away: RTCP with sender SSRC 1, keyed with the call's `hbh_key`. The library now
+    decrypts it and sums it up in the debug line `relay feedback`, and treats a key frame request in it like a member's.
+    That it opens with that key is after whatsapp-rust, not seen live. The line decides about answering NACKs (lost packets
+    of ours, a possible reason for the burst of key frame requests in the test) and about the second video stream, which
+    we describe to the relay and never send, as WhatsApp Web's captured request does. Neither is changed.
+  - A key frame request now names who asked (`pid`), and `call over` how many key frames we made (`transcode_idrs`).
+- **D89 — when someone leaves, their picture goes at once and their tile after exactly 5 s.** Before, the last picture stood
+  still for 5 s, and the tile went up to 1 s late. If they come back within the 5 s, the picture is there with the next key
+  frame, unless their device said that its camera is off. In the test two returns took 2.0 and 3.5 s, so the 5 s could be 4
+  but not 3. How long a return to a new tile takes is in `a person has their own tile` (`took`) and, for LiveKit's part, in
+  `joined the media`; one took 3.5 s, the others about 2.2 s.
 
 **SG5 (1:1 Signal calls inside a mautrix-signal fork), step 1 of 3: the neutral hub, 2026-12-25. Built on `sg5`; the
 Signal fork itself is step 2, below.** Numbers SD… are the Signal plans' (`docs/research/sg*-plan.md`).

@@ -206,7 +206,7 @@ func (m *Matrix) JoinCall(ctx context.Context, video VideoMode) (MatrixCall, err
 func (c *matrixCall) ConnectMedia(ctx context.Context, codec media.VideoCodec) error {
 	c.codec = codec
 	c.buildVP8()
-	room, err := c.joinLiveKit(ctx)
+	room, token, join, err := c.joinLiveKit(ctx)
 	if err != nil {
 		return err
 	}
@@ -215,9 +215,12 @@ func (c *matrixCall) ConnectMedia(ctx context.Context, codec media.VideoCodec) e
 		c.camerasDone.Add(1)
 		go c.cameras()
 	}
+	began := time.Now()
 	if err := c.publish(ctx, room); err != nil {
 		return err
 	}
+	c.log.Info().Int64("token_ms", token.Milliseconds()).Int64("join_ms", join.Milliseconds()).
+		Int64("publish_ms", time.Since(began).Milliseconds()).Msg("joined the media")
 	go c.watch()
 	return nil
 }
@@ -226,35 +229,38 @@ func (c *matrixCall) ConnectMedia(ctx context.Context, codec media.VideoCodec) e
 // hands out the token, and LiveKit removes a room some 20 s after the last one left: a call
 // soon after another can get its token for the old room and find it gone (404). That is no
 // reason to end the call: a new token creates the room again, so it takes one and joins
-// again until rejoinWindow is over. Every other error is final.
-func (c *matrixCall) joinLiveKit(ctx context.Context) (*lk.Room, error) {
+// again until rejoinWindow is over. Every other error is final. token and join are how long
+// the last try's two steps took.
+func (c *matrixCall) joinLiveKit(ctx context.Context) (room *lk.Room, token, join time.Duration, err error) {
 	var began time.Time // the first join: a slow token costs no try, a slow join all others
 	delay := rejoinDelay
 	for try := 1; ; try++ {
+		asked := time.Now()
 		sctx, cancel := context.WithTimeout(ctx, sfuTimeout)
 		sfu, err := rtc.GetSFU(sctx, c.hc, c.cli, c.svc, c.room)
 		cancel()
 		if err != nil {
-			return nil, fmt.Errorf("get a LiveKit token from lk-jwt: %w", err)
+			return nil, 0, 0, fmt.Errorf("get a LiveKit token from lk-jwt: %w", err)
 		}
+		joining := time.Now()
 		if began.IsZero() {
-			began = time.Now()
+			began = joining
 		}
 		room, err := lk.Join(ctx, c.lkOptions(sfu.URL, sfu.JWT))
 		if err == nil {
 			if try > 1 {
 				c.log.Info().Int("try", try).Float64("after_s", time.Since(began).Seconds()).Msg("joined LiveKit with a new token")
 			}
-			return room, nil
+			return room, joining.Sub(asked), time.Since(joining), nil
 		}
 		if !errors.Is(err, lk.ErrNoRoom) || time.Since(began)+delay > rejoinWindow {
-			return nil, err
+			return nil, 0, 0, err
 		}
 		c.log.Warn().Err(err).Int("try", try).Msg("LiveKit has no such room: joining again with a new token")
 		select {
 		case <-time.After(delay):
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, 0, 0, ctx.Err()
 		}
 		delay = min(2*delay, rejoinMaxDelay)
 	}
