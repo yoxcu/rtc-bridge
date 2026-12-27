@@ -436,13 +436,13 @@ func (e *e2eEnv) recordingOf(t *testing.T, dir, who string) []float32 {
 	return rec
 }
 
-// testGroupButton (E5, D83): bob's call.member in G with no call dials the group at once,
-// without a ring; a refresh (the same key, a later expiry) changes nothing.
+// testGroupButton (E5, D83): bob's call.member in G with no call dials the group once its
+// ring notification is there, without a ring of ours; a refresh (the same key, a later expiry) changes nothing.
 func (e *e2eEnv) testGroupButton(t *testing.T, x *e2eHub) {
 	g := e.rooms["G"]
 	start := time.Now()
 	n := x.sess.dials.Load()
-	key, _ := e.rawJoin(t, g.ID)
+	key := e.rawPress(t, g.ID)
 	leg := x.sess.dialled(t, 15*time.Second)
 	svc, err := rtc.ServiceURL(t.Context(), e.human)
 	if err != nil {
@@ -457,14 +457,14 @@ func (e *e2eEnv) testGroupButton(t *testing.T, x *e2eHub) {
 	if d := x.sess.dials.Load() - n; d != 1 {
 		t.Errorf("dialled %d times", d)
 	}
-	if r := e.ringsIn(t, g.ID, start); len(r) != 0 {
-		t.Errorf("%d rings, want none", len(r))
+	if r := e.ringsIn(t, g.ID, start); len(r) != 1 {
+		t.Errorf("%d rings, want bob's alone", len(r))
 	}
 	leg.end("rejected")
 	x.idle(t, g.ID, 15*time.Second)
 	e.checkGroupEnd(t, g.ID, start, e2eGroupName+" declined the WhatsApp call")
 	e.rawLeave(t, g.ID, key)
-	x.aMinuteOn(t, e, g.ID)
+	x.noneIn(t, e, g.ID)
 	time.Sleep(e2ePause)
 }
 
@@ -474,7 +474,7 @@ func (e *e2eEnv) testGroupButton(t *testing.T, x *e2eHub) {
 // her membership does not answer, and bob's decline ends the call as cancelled.
 func (e *e2eEnv) testGroupInCall(t *testing.T, x *e2eHub) {
 	g := e.rooms["G"]
-	key, _ := e.rawJoin(t, g.ID)
+	key := e.rawPress(t, g.ID)
 	x.sess.dialled(t, 15*time.Second).end("rejected")
 	x.idle(t, g.ID, 15*time.Second)
 	time.Sleep(e2ePause)

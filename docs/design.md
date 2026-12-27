@@ -900,11 +900,23 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
   - **It must not ring a whole group by accident.** So not for: a room with a call or a ring (you join that one, also while
     it is held, D75); a renewed membership (js-sdk writes `created_ts` only then), which is all that a bridge started
     meanwhile sees of an old one; a second device while the first is in the call; a late answer to a ring (its notice
-    stays); and not within a minute after you left the room's Element call while no call of ours ran in it.
-  - *The price of that minute:* Element rejoins by itself after a lost connection, with a membership like a new one. When
-    WhatsApp ended the call and you then leave Element's, the button works again a minute later; the bot says so, and
-    `!wa call` works at once. Hanging up a running call yourself costs nothing. Without the minute: drop one case in
-    `Hub.trigger`.
+    stays); the minute after a call that ended with your connection lost (`Hub.late`, D75); and a membership without its
+    ring notification.
+  - **A press is told from a rejoin by its ring notification** (`Hub.pressed`; it replaces, since 2026-12-27, a minute
+    without the button after every leave outside a call of ours). Element rejoins by itself after a lost connection, with
+    a membership like a new one, and after a call our bot is no longer in LiveKit to see whether you hung up. But js-sdk
+    sends the notification only for a join that Element Call asks for, as the first one in the call, and drops it once
+    anybody is in the call; its own rejoin sends none (read in 24929be and 3f05dc4, `pendingNotificationToSend`). On
+    2026-12-27 all 10 presses in a group had one, 0.3-2.2 s after the membership.
+    - So the button works at once after an ordinary end, whoever ended the call, and a refused press costs the next one
+      nothing. The minute was started again by the leave after each refused press, and pressing on kept the button blocked.
+    - A rejoin calls nobody however late it comes, also after a restart of the bridge; the minute let a later one through.
+      The bot says so once no notification came for `PendingDeclineWait`, 10 s. *The price:* the login's gate is taken
+      meanwhile, so another call that comes in then rings on the phones only.
+    - A client that sends no such notification cannot use the button; `!wa call` works.
+    - *Not covered:* Element Call joining anew without you. Its "Reconnect" button is a press; from its source, only a
+      changed LiveKit transport would do it by itself [inferred].
+    - A call that others start keeps the minute (D76): an answer has no notification either, as the bot is in the call first.
   - And not when you join an Element call that somebody else has open in the room: the bot says that nobody was called.
     `!wa call` still does not mind them (D50).
   - **The button is there from the start,** as you asked: Element shows it only where you may send a call membership, which

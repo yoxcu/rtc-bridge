@@ -40,7 +40,8 @@ const (
 	// DetachTimeout bounds Detach, below bridgev2's own 5 s per login at shutdown.
 	DetachTimeout = 3 * time.Second
 	// PendingDeclineWait is how long a decline waits for the ring notification it
-	// declines; Element Call sends that right after its call.member, or never.
+	// declines, and a group's call for the one that shows that a person started it
+	// (Hub.pressed); Element Call sends that right after its call.member, or never.
 	PendingDeclineWait = 10 * time.Second
 	// SweepTimeout bounds Attach's sweep of the memberships an earlier run left.
 	SweepTimeout = 10 * time.Second
@@ -321,7 +322,8 @@ type seenMember struct {
 	sender id.UserID
 	at     time.Time // when the hub got it: D50's check at the admission (m8-plan)
 	// left is when the hub last saw it end, if no call of ours ran in the room then: the
-	// outcome of one that did says whether its human hung up (Hub.belongsUntil).
+	// outcome of one that did says whether its human hung up (Hub.belongsUntil). For
+	// portalRoom.mayRing.
 	left time.Time
 }
 

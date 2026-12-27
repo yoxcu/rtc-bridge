@@ -73,8 +73,9 @@ func (h *Hub) forward(evt *event.Event) {
 //
 // A group portal's membership calls the group for its portal's users (D65, D83), under the
 // same conditions and two more, as a call that nobody meant rings every member: it is no
-// renewal of one the hub does not know, after a restart (rtc.ResentMember), nor maybe your
-// client's own rejoin (trigger). A user without group calls gets nothing, as before M8.
+// renewal of one the hub does not know, after a restart (rtc.ResentMember), and its ring
+// notification comes, which your client's own rejoin lacks (pressed). A user without group
+// calls gets nothing, as before M8.
 func (h *Hub) onCallMember(ctx context.Context, evt *event.Event) {
 	now := time.Now()
 	key := *evt.StateKey
@@ -166,19 +167,34 @@ func (h *Hub) onCallMember(ctx context.Context, evt *event.Event) {
 // the room's Element call. It does not say that the call ended: one that others started may
 // go on without you (D76).
 func (n Network) noticeGroupCallEnded(prefix string) notice {
-	return notice{n.noticeCallEnded().kind, "This " + n.Name + " call no longer rings here. " + n.groupCallHow(prefix)}
+	return notice{n.noticeCallEnded().kind, "This " + n.Name + " call no longer rings here. Wait a minute before you call again. " +
+		n.groupCallHow(prefix)}
 }
 
-// noticeRejoined refuses the call button in a group portal while your client may be back by
-// itself after a lost connection (callerLeft), which looks the same (D83).
+// noticeRejoined refuses a membership in a group portal that came without a ring
+// notification: your client is back by itself (pressed, D83).
 func (n Network) noticeRejoined(prefix string) notice {
-	return notice{"rejoined", "You left this room's Element call less than a minute ago, and Element may have rejoined " +
-		"it by itself, so nobody was called. " + n.groupCallHow(prefix)}
+	return notice{"rejoined", "Element seems to have rejoined this room's Element call by itself, so nobody was called. " +
+		n.groupCallHow(prefix)}
+}
+
+// pressed waits for the ring notification of p's trigger in a group portal, and refuses the
+// call if none comes: Element Call sends one when a person starts a call in a room where
+// nobody is in one, and none when it rejoins by itself after a lost connection, however long
+// that took (D83). Nothing else tells the two apart.
+func (h *Hub) pressed(ctx context.Context, p *pending) notice {
+	select {
+	case <-p.notified:
+	case <-ctx.Done(): // the call ends by itself
+	case <-time.After(h.t.pendingWait):
+		return h.net.noticeRejoined(h.d.CommandPrefix)
+	}
+	return notice{}
 }
 
 // onNotification fills in a pending decline: the ring notification from the room's
 // owner that relates to the trigger's call.member. Declines requested before it arrived
-// go out now.
+// go out now, and a group's call goes on (pressed).
 func (h *Hub) onNotification(ctx context.Context, evt *event.Event) {
 	member := rtc.NotifiedMember(evt)
 	if member == "" {
@@ -191,6 +207,9 @@ func (h *Hub) onNotification(ctx context.Context, evt *event.Event) {
 		return
 	}
 	p := rs.pending
+	if p.notification == "" {
+		close(p.notified)
+	}
 	p.notification = evt.ID
 	users := p.decliners
 	if len(users) > 0 {
@@ -253,9 +272,10 @@ type pending struct {
 	trigger      id.EventID // the trigger's call.member
 	key          string     // and its state key
 	owner        id.UserID
-	notification id.EventID  // "" until it arrives
-	decliners    []id.UserID // requested before the notification
-	timer        *time.Timer // ends the record pendingWait after a request
+	notification id.EventID    // "" until it arrives
+	notified     chan struct{} // closed once it did
+	decliners    []id.UserID   // requested before the notification
+	timer        *time.Timer   // ends the record pendingWait after a request
 }
 
 // requestDecline declines p's notification as users: now if it is known (waiting for

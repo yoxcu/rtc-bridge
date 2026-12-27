@@ -246,8 +246,7 @@ func (h *Hub) callRefusal(room id.RoomID, l *login, s callSetting, settingErr er
 // (outboundRefusal; settingErr: the setting could not be read). Either way it opens the
 // room's pending decline, before the next event: Element Call sends its ring
 // notification right after the membership. In a group portal it calls the group, as a video
-// call wherever `!wa call video` may, whichever button it was (D83); but not while your
-// client may have rejoined by itself, as mayRing has it for a call that others start.
+// call wherever `!wa call video` may, whichever button it was (D83).
 func (h *Hub) trigger(ctx context.Context, evt *event.Event, room Room, login LoginKey, s callSetting,
 	settingErr error) {
 	log := h.log.With().Str("direction", "outbound").Str("start", "membership").Stringer("room_id", room.ID).
@@ -260,21 +259,17 @@ func (h *Hub) trigger(ctx context.Context, evt *event.Event, room Room, login Lo
 	}
 	l := h.current[login]
 	var refusal notice
-	switch now := time.Now(); {
-	case room.Group && h.late[room.ID].open(now):
+	if room.Group && h.late[room.ID].open(time.Now()) {
 		refusal = h.net.noticeGroupCallEnded(h.d.CommandPrefix)
-	case room.Group && h.callerLeft(room, now.Add(-h.t.lateRejoin)):
-		if refusal = h.callRefusal(room.ID, l, s, settingErr); refusal.kind == "" {
-			refusal = h.net.noticeRejoined(h.d.CommandPrefix)
-		}
-	default:
+	} else {
 		refusal = h.outboundRefusal(room.ID, l, s, settingErr)
 	}
 	if rs.pending != nil {
 		h.endPending(rs.pending)
 		rs = h.room(room.ID)
 	}
-	p := &pending{room: room.ID, trigger: evt.ID, key: *evt.StateKey, owner: room.Owner}
+	p := &pending{room: room.ID, trigger: evt.ID, key: *evt.StateKey, owner: room.Owner,
+		notified: make(chan struct{})}
 	rs.pending = p
 	if refusal.kind != "" {
 		h.mu.Unlock()
@@ -321,9 +316,10 @@ func (h *Hub) refuseTrigger(ctx context.Context, room Room, p *pending, refusal 
 // the identity rings the room, the first human to join (in a group portal: the owner,
 // m8-plan D46) is the answer, and an unanswered ring opens the late-answer window. In a
 // group portal the answer dials targets, the members `!wa call` read (D51), and the
-// members' tiles join with people as their mode; a trigger there has its targets read here,
-// off the events' goroutine, and may still be refused. It needs no workaround: Element Call
-// waits for nobody there, and the pulse would share the bot's own membership.
+// members' tiles join with people as their mode; a trigger there has its targets read and
+// its ring notification awaited here, off the events' goroutine, and may still be refused.
+// It needs no workaround: Element Call waits for nobody there, and the pulse would share the
+// bot's own membership.
 func (h *Hub) runOutbound(l *login, room Room, c *activeCall, p *pending, targets []string, video, people bridge.VideoMode,
 	log zerolog.Logger) {
 	defer guard.Recover(log, nil)
@@ -333,7 +329,10 @@ func (h *Hub) runOutbound(l *login, room Room, c *activeCall, p *pending, target
 	ctx := l.ctx
 	if room.Group && p != nil {
 		var refusal notice
-		if targets, _, refusal = h.groupTargets(ctx, room, l, p.key, log); refusal.kind != "" {
+		if targets, _, refusal = h.groupTargets(ctx, room, l, p.key, log); refusal.kind == "" {
+			refusal = h.pressed(ctx, p)
+		}
+		if refusal.kind != "" {
 			h.refuseTrigger(ctx, room, p, refusal, log)
 			return
 		}
@@ -506,8 +505,10 @@ func (r *portalRoom) JoinCall(ctx context.Context, video bridge.VideoMode) (brid
 // to its ring would open your microphone to the group (D76). You are in the room's Element
 // call already, or that cannot be read; or your client may rejoin it by itself: your
 // connection was lost in the last call here (D75), or you left the Element call after that
-// one, which looks the same whether you or your network did it. The core looks again right
-// before the ring (bridge.CallOptions.RingFirst).
+// one, which looks the same whether you or your network did it. Unlike the button's, an
+// answer has no ring notification that would tell it from a rejoin (pressed), as the bot is
+// in the call before you. The core looks again right before the ring
+// (bridge.CallOptions.RingFirst).
 func (r *portalRoom) mayRing(ctx context.Context) error {
 	now := time.Now()
 	r.h.mu.Lock()
