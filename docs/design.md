@@ -789,8 +789,7 @@ runbook: runs 2ia, 2ia2 and 2ib passed); the bridge itself has not.
     unless we bridged the same call. The caller's "wave" shows a notification on the phone and does not ring: D79.
   - **An end on this device only sends nothing:** while the call rings, our time limit, a shutdown, or another device of
     your account that takes it (`EndLocally`, or a hangup before our accept).
-  - **Kept open, not built:** joining after the ringing stopped. "We stopped ringing" and "the call ended" keep different
-    end reasons, and people come from the roster.
+  - Joining after the ringing stopped: D90.
 
 **Two additions to group calls, 2026-12-26. Built on `group-extras`, now in `group-video`, not deployed, nothing of it seen
 live.**
@@ -891,7 +890,7 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     the other's picture away.
   - It still never touches our camera (D74).
   - *Not known:* whether a phone's rear camera sends its orientation the same way. The first call was with the front one.
-- **D83 — Element's call button in a group portal calls the group (your decision).** Replaces D49; no setting per group,
+- **D83 — Element's call button in a group portal calls the group, or joins its running call (D90; your decision).** Replaces D49; no setting per group,
   Element's lobby asks first.
   - Your new membership is the trigger of a DM call (`Hub.trigger`) with `!wa call`'s refusals: the bot's notice says why, and
     nothing is dialled. Nobody rings in Matrix, as you are in the call. For users outside `group_calls.users` nothing happens.
@@ -986,6 +985,30 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
   frame, unless their device said that its camera is off. In the test two returns took 2.0 and 3.5 s, so the 5 s could be 4
   but not 3. How long a return to a new tile takes is in `a person has their own tile` (`took`) and, for LiveKit's part, in
   `joined the media`; one took 3.5 s, the others about 2.2 s.
+
+- **D90 — calling a group whose call runs goes into that call.** Seen on 2026-12-27: you left a group call that went on for the
+  others and pressed the call button. A new call was placed, the server refused it (411), and the ring tone went on until you
+  left. The button and `!wa call` both end in `Session.DialGroup`, which now means "get into this group's call": the running one
+  if we know of one, else a new one.
+  - **What we know is only a hint** (`Session.running`, one call per group, in memory): the last call we placed there, or that an
+    offer or a notice named, whether or not it rang here. It goes when WhatsApp says `group_call_ended`. After a restart it comes back
+    with the offer that a device gets when it connects during a call (D76); so nothing is kept in the database. That this offer also
+    comes for a call we had left is not known.
+  - **WhatsApp decides:** the library's `JoinGroupCall` asks it who is connected (`<lobby query="1">`) and then sends the same
+    `<accept>` as for a call that rings here. Nobody is rung. [From a WhatsApp Web capture and two other projects; not tried
+    by us.] The lobby also says whether it is a video call; in one without your camera we say 6, as in D84.
+  - **Over** (nobody but us connected, no roster, an error): a new call. **No usable answer within 5 s:** nobody is
+    called and the notice says so; the hint is dropped, so that the next try places a new call instead of failing for ever.
+    **Any other failure:** a notice, and nobody is rung, because a new call would ring everybody.
+  - **In it** (`Accepted`, the end of the ring tone) at the first roster that has us connected too. Without a key or a relay the
+    library leaves after 20 s, and the notice says that going back in failed, not that nobody answered or that the call ended.
+  - **A refused offer ends the call at once,** in a group, to a contact and when going back in. The ack need not name the call, so the library
+    matches the ID of our stanza (`entryID`). [Inferred: that the error ack carries it; the line `call rejected by server` shows it.]
+    The notice says "refused by the server (code)", for 411 in a group also that a call may already be running. That
+    411 means this is inferred from the one case.
+  - **Still refused:** within a minute after a lost connection or after you left Element's call while none of ours ran (D83), so that
+    Element's own rejoin rings nobody; and a group too large to call, though one could join its running call.
+  - **Redundant, kept:** `Session.offers` also holds a call's group, but `admit` consumes it, and it is about one offer's age and kind.
 
 **SG5 (1:1 Signal calls inside a mautrix-signal fork), step 1 of 3: the neutral hub, 2026-12-25. Built on `sg5`; the
 Signal fork itself is step 2, below.** Numbers SD… are the Signal plans' (`docs/research/sg*-plan.md`).

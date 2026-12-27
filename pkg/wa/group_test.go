@@ -53,6 +53,10 @@ func (d *fakeDialer) GroupCallWithOptions(_ context.Context, targets []string, o
 	return nil, fmt.Errorf("meowcaller: %s: %w", errText, errDial)
 }
 
+func (d *fakeDialer) JoinGroupCall(context.Context, string, types.JID) (*meowcaller.Call, error) {
+	return nil, errDial
+}
+
 func (d *fakeDialer) GroupCallTargets(_ context.Context, groupID string) ([]types.JID, error) {
 	d.calls = append(d.calls, "targets "+groupID)
 	if d.targets == nil {

@@ -241,10 +241,10 @@ func TestGroupCallCommandVideo(t *testing.T) {
 		mode, people  bridge.VideoMode
 	}{
 		{"video", "", []string{"video"}, len(membersG), "Answer the ring here to call this group on WhatsApp as a " +
-			"video call. Every member's phone rings.", bridge.VideoCall, bridge.VideoCall},
+			"video call. Every member's phone rings, unless a call is already running in the group: then you join it.", bridge.VideoCall, bridge.VideoCall},
 		{"any case, one member", "video", []string{"Video"}, 1, replyGroupVideoRing, bridge.VideoCall, bridge.VideoCall},
 		{"the voice setting", "voice", []string{"video"}, len(membersG), "Answer the ring here to call this group on " +
-			"WhatsApp. Every member's phone rings. It is a voice call and nobody sees your camera: video is off for you " +
+			"WhatsApp. Every member's phone rings, unless a call is already running in the group: then you join it. It is a voice call and nobody sees your camera: video is off for you " +
 			"(`!wa calls voice`).", bridge.VideoNone, bridge.VideoNone},
 		{"no argument", "video", nil, len(membersG), replyGroupRing, bridge.VideoNone, bridge.VideoBridged},
 		{"group video off", "video", nil, len(membersG), replyGroupRing, bridge.VideoNone, bridge.VideoNone},

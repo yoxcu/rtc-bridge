@@ -2,6 +2,7 @@ package wa
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/purpshell/meowcaller"
 	"github.com/rs/zerolog"
+	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/types"
 
 	"github.com/yoxcu/rtc-bridge/pkg/bridge"
@@ -24,6 +26,7 @@ import (
 type dialer interface {
 	CallWithOptions(ctx context.Context, target string, opts meowcaller.CallOptions) (*meowcaller.Call, error)
 	GroupCallWithOptions(ctx context.Context, targets []string, opts meowcaller.GroupCallOptions) (*meowcaller.Call, error)
+	JoinGroupCall(ctx context.Context, callID string, creator types.JID) (*meowcaller.Call, error)
 	GroupCallTargets(ctx context.Context, groupID string) ([]types.JID, error)
 }
 
@@ -56,8 +59,10 @@ func (s *Session) GroupCallTargets(ctx context.Context, group types.JID) ([]type
 // room, not by this rule.
 func IsGroupCall(targets []types.JID) bool { return len(targets) != 1 }
 
-// DialGroup calls targets, the members GroupCallTargets read for group, as one video call
-// if video, else a voice call (m8-plan D51, m8b-plan 4.1): a single target gets Dial's 1:1 call; any other count one
+// DialGroup gets us into group's call: into the one that runs there, if we know of one
+// (rejoin, D90), else it places a new one, which rings everybody: it calls targets, the
+// members GroupCallTargets read for group, as one video call if video, else a voice call
+// (m8-plan D51, m8b-plan 4.1): a single target gets Dial's 1:1 call; any other count one
 // group call bound to group, which meowcaller places for 2 to MaxGroupCallTargets
 // targets and refuses otherwise, with its own errors through the masking error (the
 // bridge checks the roster against MaxGroupCallTargets before it rings). A group call's
@@ -70,6 +75,13 @@ func (s *Session) DialGroup(ctx context.Context, group types.JID, targets []type
 	if !IsGroupCall(targets) {
 		return s.place(ctx, targets[0], video, func(l *Leg) { l.setMember(targets[0], lid) }, log)
 	}
+	if known := s.runningIn(group); known.callID != "" {
+		leg, err := s.rejoin(ctx, group, known, log)
+		if !errors.Is(err, meowcaller.ErrGroupCallOver) {
+			return leg, err
+		}
+		log.Info().Str("call_id", known.callID).Msg("the group's last call is over: placing a new one")
+	}
 	ids := make([]string, len(targets))
 	for i, t := range targets {
 		ids[i] = t.String()
@@ -81,6 +93,84 @@ func (s *Session) DialGroup(ctx context.Context, group types.JID, targets []type
 	leg, err := wired(call, func(l *Leg) { l.setGroup(lid) }, log)
 	if err != nil {
 		return nil, fmt.Errorf("place group call: %w", err)
+	}
+	s.noteRunning(group, runningCall{call.ID(), s.WA.Store.GetLID()})
+	return leg, nil
+}
+
+// runningCall is what it takes to go into a group call.
+type runningCall struct {
+	callID  string
+	creator types.JID
+}
+
+// noteRunning keeps c as the call that may run in group: a hint only, as its end can reach
+// us while we are offline or not at all. What WhatsApp says when we go back in decides
+// (rejoin), so nothing of it is kept in a database: a device that connects during a call is
+// offered it (D76).
+func (s *Session) noteRunning(group types.JID, c runningCall) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.running[group.ToNonAD()] = c
+}
+
+// noteOffered is noteRunning for the group call that an offer or a notice names, whether it
+// rings here, only says that the call runs, or is from another device of ours. Not for a
+// voice chat, nor for an offer that tells of an end.
+func (s *Session) noteOffered(m types.BasicCallMeta, data *waBinary.Node) {
+	group, creator := groupOf(m, data), m.CallCreator
+	if creator.IsEmpty() {
+		creator = m.From
+	}
+	if group.IsEmpty() || m.CallID == "" || nodeAttr(data, "lightweight") == "1" ||
+		nodeAttr(data, "is_call_ended") == "1" || nodeAttr(data, "terminate_reason") != "" {
+		return
+	}
+	s.noteRunning(group, runningCall{m.CallID, creator})
+}
+
+// forgetRunning drops the hint for callID.
+func (s *Session) forgetRunning(callID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for group, c := range s.running {
+		if c.callID == callID {
+			delete(s.running, group)
+		}
+	}
+}
+
+// runningIn is noteRunning's call of group, zero if there is none.
+func (s *Session) runningIn(group types.JID) runningCall {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running[group.ToNonAD()]
+}
+
+// rejoin goes into group's running call c, which rings nobody. WhatsApp says whether it is a
+// video call, not the caller. If WhatsApp says that the call is over the error is
+// meowcaller's ErrGroupCallOver. After any other error nobody is called, as a new call would
+// ring everybody; if WhatsApp did not answer, the hint goes, so that the next try can place a
+// new call.
+func (s *Session) rejoin(ctx context.Context, group types.JID, c runningCall, log zerolog.Logger) (*Leg, error) {
+	log.Info().Str("call_id", c.callID).Str("group", s.LogJID(ctx, group)).Msg("going back into the running group call")
+	call, err := s.dial.JoinGroupCall(ctx, c.callID, c.creator)
+	switch {
+	case errors.Is(err, meowcaller.ErrGroupCallUnknown):
+		s.forgetRunning(c.callID)
+		return nil, MaskError(fmt.Errorf("go back into the group's running call: %w. Nobody was called; try again to start a new call", err))
+	case errors.Is(err, meowcaller.ErrGroupCallOver):
+		s.forgetRunning(c.callID)
+		return nil, err
+	case err != nil:
+		return nil, MaskError(fmt.Errorf("go back into the group's running call: %w", err))
+	}
+	leg, err := wired(call, func(l *Leg) {
+		l.setGroup(func(j types.JID) types.JID { return s.LID(s.WA.BackgroundEventCtx, j) })
+		l.rejoins = true
+	}, log)
+	if err != nil {
+		return nil, fmt.Errorf("go back into the group's running call: %w", err)
 	}
 	return leg, nil
 }
@@ -199,7 +289,7 @@ func (l *Leg) groupState(st meowcaller.GroupCallState) {
 	ev.Msg("whatsapp group roster")
 	if l.group {
 		l.people.update(st)
-		if connected > 0 {
+		if connected > 0 && (!l.rejoins || self.State == "connected") { // its members were in it before us
 			l.acceptBy(AcceptedByRoster)
 		}
 		if l.incoming && connectedDevices(self, l.ownOther) > 0 && l.EndLocally(bridge.AnsweredElsewhere) {

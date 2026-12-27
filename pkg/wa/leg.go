@@ -52,6 +52,10 @@ type Leg struct {
 	incoming bool
 	ownOther func(types.JID) bool // Session.ownOtherDevice
 
+	// rejoins: we went into a group call that ran already (Session.rejoin); before the
+	// callbacks.
+	rejoins bool
+
 	// endMu serialises Answer and the local ends (Hangup, Reject, EndLocally): each
 	// checks Done and acts as one step, and Done is closed when an end returns. meowcaller
 	// fires OnEnd → finish inside them, which takes mu only.
@@ -59,6 +63,7 @@ type Leg struct {
 	mu          sync.Mutex
 	localReason string // the reason given to Hangup or Reject, over meowcaller's
 	reason      string
+	refused     bool   // Refused
 	answered    bool   // Answer was called and did not fail: what comes after is no longer another device's
 	acceptedBy  string // what closed accepted (AcceptedByAccept, …)
 	onDone      func() // Session.NewLeg's: forget the call once the leg is done
@@ -139,7 +144,7 @@ func wireLeg(call *meowcaller.Call, rx RingConfig, log zerolog.Logger, setup fun
 	call.OnVideoKeyframeRequest(func() { l.peerKeyframe(l.clk.Now()) })
 	call.OnStateChange(func(p meowcaller.CallPhase) { log.Info().Str("phase", phaseName(p)).Msg("whatsapp call phase") })
 	call.OnMuteState(func(muted bool) { log.Info().Bool("muted", muted).Msg("whatsapp peer mute state") })
-	call.OnEnd(func(reason string) { l.finish(l.remoteReason(reason)) })
+	call.OnEnd(l.remoteEnd)
 	// Fires only for outgoing calls, and replays an accept that came before this.
 	call.OnPeerAccept(l.markAccepted)
 	// Replays the latest roster, an outgoing group call's seed of its targets.
@@ -316,9 +321,14 @@ func (l *Leg) EndReason() string {
 	return l.reason
 }
 
-// Refused reports whether WhatsApp's server refused the offer of an outgoing call:
-// meowcaller ends such a call with "server:<code>" (an error ack with a call ID).
-func (l *Leg) Refused() bool { return strings.HasPrefix(l.EndReason(), "server:") }
+// Refused reports whether an outgoing call ended because WhatsApp's server refused it, or
+// one we went back into (rejoins) ended before we were really in it; EndReason says what
+// happened, for a notice.
+func (l *Leg) Refused() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.refused
+}
 
 // Hangup ends the call (before an outgoing call is accepted: cancels it) and tells WhatsApp;
 // a group call that others started goes on for them (D76). Done is closed when it returns,
@@ -394,6 +404,47 @@ func (l *Leg) remoteReason(reason string) string {
 		return bridge.AnsweredElsewhere
 	}
 	return reason
+}
+
+// What meowcaller's end reasons and WhatsApp's own mean here.
+const (
+	refusedPrefix    = "server:" // meowcaller's, before the code of an error ack
+	noMedia          = "no_media"
+	groupCallEnded   = "group_call_ended" // a terminate from the group call itself: nobody is in it any more
+	codeGroupHasCall = "411"              // seen once: for a new call to a group whose call was running
+)
+
+// remoteEnd is meowcaller's OnEnd. It words the end of a call that never came about
+// (Refused) for the notice.
+func (l *Leg) remoteEnd(reason string) {
+	text := l.remoteReason(reason)
+	code, refused := strings.CutPrefix(reason, refusedPrefix)
+	if refused {
+		text = "refused by the server (" + code + ")"
+	}
+	l.mu.Lock()
+	switch {
+	case l.localReason != "": // we ended it
+	case l.rejoins && (refused || reason == noMedia || !closed(l.accepted)):
+		l.refused = true
+		switch reason {
+		case groupCallEnded:
+			text = "it has ended"
+		case noMedia:
+			text = "WhatsApp gave us no key or no relay for it"
+		}
+		text = "could not go back into the running group call: " + text
+		if reason != groupCallEnded {
+			text += "; join it in the WhatsApp app"
+		}
+	case refused:
+		l.refused = true
+		if l.group && code == codeGroupHasCall {
+			text += "; this group may already have a running call: join it in the WhatsApp app"
+		}
+	}
+	l.mu.Unlock()
+	l.finish(text)
 }
 
 func (l *Leg) finish(reason string) {

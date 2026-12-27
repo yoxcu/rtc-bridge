@@ -592,7 +592,7 @@ func TestLegRefused(t *testing.T) {
 	for reason, want := range map[string]bool{"server:463": true, "rejected": false, "timeout": false, "": false} {
 		l, _ := newFakeLeg()
 		if reason != "" {
-			l.finish(reason)
+			l.remoteEnd(reason)
 		}
 		if got := l.Refused(); got != want {
 			t.Errorf("end %q: Refused() = %v, want %v", reason, got, want)

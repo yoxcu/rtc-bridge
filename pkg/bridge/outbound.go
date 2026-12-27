@@ -19,7 +19,7 @@ import (
 type OutboundLeg interface {
 	FarLeg
 	Accepted() <-chan struct{} // closed once the callee accepts
-	Refused() bool             // after Done: the server refused the offer
+	Refused() bool             // after Done: the call never came about, which was not the callee's doing: the server refused it
 }
 
 // Dialer places the far-side call, a video call if video, and returns once the offer is
@@ -113,7 +113,10 @@ func (c *outbound) farEnded() {
 func (c *outbound) leave(reason string) { c.hangupFar(reason) }
 
 func (c *outbound) endNotice() (kind, text string) {
+	leg, _ := c.far.(OutboundLeg) // nil before the dial
 	switch {
+	case c.answered() && leg != nil && leg.Refused(): // accepted, but we were never connected
+		return "failed", fmt.Sprintf("Call to %s failed: %s", c.o.Peer, c.out.Reason)
 	case c.answered():
 		return "end_answered", fmt.Sprintf("%s call to %s %s", c.o.Network.Name, c.o.Peer, c.endedAfter())
 	case c.out.Result == Declined:

@@ -49,6 +49,8 @@ type Session struct {
 	mu     sync.Mutex
 	offers map[string]offered   // call ID → what its offer said, until OnIncomingCall consumes it
 	calls  map[string]*incoming // incoming call ID → the call meowcaller surfaced, until it ends
+	// running is each group's last call, until WhatsApp says that it ended (noteRunning).
+	running map[types.JID]runningCall
 }
 
 // offered is what admit needs of an offer and meowcaller does not say.
@@ -121,7 +123,7 @@ func Observe(cli *whatsmeow.Client, log zerolog.Logger) *Session {
 // registered on cli; signalling is the level of the signalling lines.
 func newSession(cli *whatsmeow.Client, log zerolog.Logger, signalling zerolog.Level) *Session {
 	s := &Session{WA: cli, log: log, signalling: signalling, offers: make(map[string]offered),
-		calls: make(map[string]*incoming)}
+		calls: make(map[string]*incoming), running: make(map[types.JID]runningCall)}
 	cli.AddEventHandler(s.preHandle)
 	return s
 }
@@ -151,6 +153,9 @@ func (s *Session) preHandle(evt any) {
 		s.offers[e.CallID] = offered{at: e.Timestamp, group: groupOf(e.BasicCallMeta, e.Data),
 			lightweight: nodeAttr(e.Data, "lightweight") == "1", own: own}
 		s.mu.Unlock()
+		if _, ok := groupInfo(e.Data); ok { // a plain 1:1 offer may name a group too
+			s.noteOffered(e.BasicCallMeta, e.Data)
+		}
 		// whatsmeow does not persist the offer's caller_pn/caller_lid; without this a
 		// stranger's number is usually unknown to Describe.
 		s.WA.StoreLIDPNMapping(s.WA.BackgroundEventCtx, e.CallCreator, e.CallCreatorAlt)
@@ -164,6 +169,7 @@ func (s *Session) preHandle(evt any) {
 	case *events.CallOfferNotice:
 		// A group call started (m8-plan D54, D56); mautrix-whatsapp posts its notice. The
 		// reason is why this device got no offer: 427 is probably the account's gate.
+		s.noteOffered(e.BasicCallMeta, e.Data)
 		s.callLine(ctx, s.log.Info(), e.BasicCallMeta, e.Data, true).Str("media", e.Media).Str("type", e.Type).
 			Str("reason", nodeAttr(e.Data, "reason")).Msg("whatsapp call notice")
 	case *events.CallAccept:
@@ -175,6 +181,9 @@ func (s *Session) preHandle(evt any) {
 		s.callLine(ctx, s.log.Info(), e.BasicCallMeta, e.Data, false).Str("reason", nodeAttr(e.Data, "reason")).
 			Msg("whatsapp call rejected by a peer device")
 	case *events.CallTerminate:
+		if e.Reason == groupCallEnded {
+			s.forgetRunning(e.CallID)
+		}
 		s.callLine(ctx, s.log.Info(), e.BasicCallMeta, e.Data, false).Str("reason", e.Reason).
 			Msg("whatsapp call terminated by a peer device")
 	// meowcaller handles these silently; with it attached, the group control stanzas

@@ -108,13 +108,15 @@ func (n Network) replyRoster() notice {
 
 // replyGroupRing and replyGroupVideoRing are the replies to an admitted `!wa call` and
 // `!wa call video` in a group portal (D50): the bot's ring alone does not say that your
-// answer rings every member.
+// answer rings every member, unless their call runs already (D90).
 func (n Network) replyGroupRing() string {
-	return "Answer the ring here to call this group on " + n.Name + ". Every member's phone rings."
+	return "Answer the ring here to call this group on " + n.Name + ". " + everyoneRings
 }
 
+const everyoneRings = "Every member's phone rings, unless a call is already running in the group: then you join it."
+
 func (n Network) replyGroupVideoRing() string {
-	return "Answer the ring here to call this group on " + n.Name + " as a video call. Every member's phone rings."
+	return "Answer the ring here to call this group on " + n.Name + " as a video call. " + everyoneRings
 }
 
 // replyGroupVoiceRing is the reply to `!wa call video` when the owner's setting allows no

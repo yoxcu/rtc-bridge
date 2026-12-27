@@ -239,6 +239,16 @@ func TestOutboundWhatsAppEnds(t *testing.T) {
 	}
 }
 
+// A call that was accepted but never came about (Refused: we went back into a group call and
+// got no media) says so in its notice, not how long it was.
+func TestOutboundAcceptedNotConnected(t *testing.T) {
+	r := ringing(t, options())
+	r.accept(t)
+	r.wa.end("server:500") // Refused in the fake
+	check(t, r.wait(t), Answered, "whatsapp: server:500")
+	checkNotices(t, r, "Call to Alice (+491) failed: whatsapp: server:500")
+}
+
 func TestOutboundDialTimeout(t *testing.T) {
 	o := options()
 	o.Network.DialTimeout = 50 * time.Millisecond
