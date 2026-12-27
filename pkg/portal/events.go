@@ -74,7 +74,7 @@ func (h *Hub) forward(evt *event.Event) {
 // A group portal's membership calls the group for its portal's users (D65, D83), under the
 // same conditions and two more, as a call that nobody meant rings every member: it is no
 // renewal of one the hub does not know, after a restart (rtc.ResentMember), and its ring
-// notification comes, which your client's own rejoin lacks (pressed). A user without group
+// notification comes, which your client's own rejoin lacks (awaitPress). A user without group
 // calls gets nothing, as before M8.
 func (h *Hub) onCallMember(ctx context.Context, evt *event.Event) {
 	now := time.Now()
@@ -102,6 +102,9 @@ func (h *Hub) onCallMember(ctx context.Context, evt *event.Event) {
 			m.left = now
 		}
 		keys[key] = m
+		if !isActive && rs != nil && rs.pending != nil && rs.pending.stopWait != nil && rs.pending.key == key {
+			h.endPending(rs.pending) // hung up before the ring notification: nobody is called
+		}
 	}
 	h.forward(evt)
 	h.mu.Unlock()
@@ -172,29 +175,15 @@ func (n Network) noticeGroupCallEnded(prefix string) notice {
 }
 
 // noticeRejoined refuses a membership in a group portal that came without a ring
-// notification: your client is back by itself (pressed, D83).
+// notification: your client is back by itself (awaitPress, D83).
 func (n Network) noticeRejoined(prefix string) notice {
 	return notice{"rejoined", "Element seems to have rejoined this room's Element call by itself, so nobody was called. " +
 		n.groupCallHow(prefix)}
 }
 
-// pressed waits for the ring notification of p's trigger in a group portal, and refuses the
-// call if none comes: Element Call sends one when a person starts a call in a room where
-// nobody is in one, and none when it rejoins by itself after a lost connection, however long
-// that took (D83). Nothing else tells the two apart.
-func (h *Hub) pressed(ctx context.Context, p *pending) notice {
-	select {
-	case <-p.notified:
-	case <-ctx.Done(): // the call ends by itself
-	case <-time.After(h.t.pendingWait):
-		return h.net.noticeRejoined(h.d.CommandPrefix)
-	}
-	return notice{}
-}
-
 // onNotification fills in a pending decline: the ring notification from the room's
 // owner that relates to the trigger's call.member. Declines requested before it arrived
-// go out now, and a group's call goes on (pressed).
+// go out now, and a group's call is placed (awaitPress).
 func (h *Hub) onNotification(ctx context.Context, evt *event.Event) {
 	member := rtc.NotifiedMember(evt)
 	if member == "" {
@@ -276,6 +265,9 @@ type pending struct {
 	notified     chan struct{} // closed once it did
 	decliners    []id.UserID   // requested before the notification
 	timer        *time.Timer   // ends the record pendingWait after a request
+	// stopWait ends awaitPress's wait for the notification in a group portal; nil otherwise and
+	// once that is over. Guarded by Hub.mu.
+	stopWait context.CancelFunc
 }
 
 // requestDecline declines p's notification as users: now if it is known (waiting for
@@ -317,6 +309,9 @@ func (h *Hub) requestDecline(ctx context.Context, p *pending, wait bool, users .
 func (h *Hub) endPending(p *pending) {
 	if p.timer != nil {
 		p.timer.Stop()
+	}
+	if p.stopWait != nil {
+		p.stopWait()
 	}
 	if rs := h.rooms[p.room]; rs != nil && rs.pending == p {
 		rs.pending = nil

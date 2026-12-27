@@ -41,7 +41,7 @@ const (
 	DetachTimeout = 3 * time.Second
 	// PendingDeclineWait is how long a decline waits for the ring notification it
 	// declines, and a group's call for the one that shows that a person started it
-	// (Hub.pressed); Element Call sends that right after its call.member, or never.
+	// (Hub.awaitPress); Element Call sends that right after its call.member, or never.
 	PendingDeclineWait = 10 * time.Second
 	// SweepTimeout bounds Attach's sweep of the memberships an earlier run left.
 	SweepTimeout = 10 * time.Second

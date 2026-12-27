@@ -902,7 +902,7 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     meanwhile sees of an old one; a second device while the first is in the call; a late answer to a ring (its notice
     stays); the minute after a call that ended with your connection lost (`Hub.late`, D75); and a membership without its
     ring notification.
-  - **A press is told from a rejoin by its ring notification** (`Hub.pressed`; it replaces, since 2026-12-27, a minute
+  - **A press is told from a rejoin by its ring notification** (`Hub.awaitPress`; it replaces, since 2026-12-27, a minute
     without the button after every leave outside a call of ours). Element rejoins by itself after a lost connection, with
     a membership like a new one, and after a call our bot is no longer in LiveKit to see whether you hung up. But js-sdk
     sends the notification only for a join that Element Call asks for, as the first one in the call, and drops it once
@@ -911,8 +911,10 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     - So the button works at once after an ordinary end, whoever ended the call, and a refused press costs the next one
       nothing. The minute was started again by the leave after each refused press, and pressing on kept the button blocked.
     - A rejoin calls nobody however late it comes, also after a restart of the bridge; the minute let a later one through.
-      The bot says so once no notification came for `PendingDeclineWait`, 10 s. *The price:* the login's gate is taken
-      meanwhile, so another call that comes in then rings on the phones only.
+      The bot says so once no notification came for `PendingDeclineWait`, 10 s.
+    - The wait takes neither the room nor the login's gate, so another call that comes in meanwhile is bridged; a press whose
+      notification finds one is refused as busy. Your leave ends the wait without a word, and the next press is a new one. A
+      second device that joins meanwhile joins the first, and its Element sends no notification.
     - A client that sends no such notification cannot use the button; `!wa call` works.
     - *Not covered:* Element Call joining anew without you. Its "Reconnect" button is a press; from its source, only a
       changed LiveKit transport would do it by itself [inferred].

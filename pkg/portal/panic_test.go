@@ -35,6 +35,11 @@ func (s *panicking) Dial(ctx context.Context, peer string, video bool, offering 
 	return s.fakeSession.Dial(ctx, peer, video, offering, log)
 }
 
+func (s *panicking) GroupCallTargets(ctx context.Context, group string) ([]string, error) {
+	s.boom("roster")
+	return s.fakeSession.GroupCallTargets(ctx, group)
+}
+
 func newPanicEnv(t *testing.T) (*env, *panicking) {
 	e := newEnvOn(t, sigNet, Config{})
 	s := &panicking{fakeSession: e.sess}
@@ -136,6 +141,23 @@ func TestPanicInBackground(t *testing.T) {
 		}
 		e.works(t, "CALL1")
 	})
+}
+
+// A panic while a group's call waits for its press ends the wait: the next press calls.
+func TestPanicWhileWaiting(t *testing.T) {
+	e := newGroupEnv(t, groupCalls(true), false)
+	s := &panicking{fakeSession: e.sess}
+	s.what.Store("roster")
+	e.l = e.h.Attach("gen2", loginA, owner, s)
+	e.waitSwept(e.l)
+	e.ownerJoins(roomG)
+	waitFor(t, "the wait to end", func() bool { return e.idle(roomG) })
+	e.ownerLeaves(roomG)
+	s.what.Store("")
+	e.ownerPresses(roomG, "")
+	e.ghostJoined(t)
+	e.dialled(t).end("hung up by the peer")
+	e.waitCallOver(roomG)
 }
 
 // The owner's setting is read once for a membership, so that one decision holds (SD73): the

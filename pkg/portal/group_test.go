@@ -595,6 +595,8 @@ func TestGroupButtonRefused(t *testing.T) {
 		}, want: replyInElementCall("!wa").text},
 		{name: "somebody else is there", setup: func(e *env) { e.joins(roomG, carol, "CDEV") },
 			want: waNet.noticeJoinedOthers("!wa").text},
+		{name: "somebody else is there, as Element does it", setup: func(e *env) { e.joins(roomG, carol, "CDEV") },
+			joins: func(e *env) { e.ownerJoins(roomG) }, want: waNet.noticeJoinedOthers("!wa").text},
 		{name: "roster unreadable", setup: func(e *env) { e.sess.targetsErr = errors.New("iq timed out") }, want: replyRoster.text},
 		{name: "no members", setup: func(e *env) { e.sess.targets = nil }, want: replyNoMembers.text},
 		{name: "multi off", cfg: new(groupCalls(false)), want: replyMultiOff.text},
@@ -639,7 +641,8 @@ func TestGroupButtonRefused(t *testing.T) {
 	}
 }
 
-// The events go on while the button's roster is read: your leave meanwhile calls nobody.
+// The events go on while the button's roster is read: your leave meanwhile calls nobody, though
+// the ring notification was there.
 func TestGroupButtonLeftDuringRead(t *testing.T) {
 	e := newGroupEnv(t, groupCalls(true), false)
 	reading, goOn := make(chan struct{}), make(chan struct{})
@@ -651,15 +654,68 @@ func TestGroupButtonLeftDuringRead(t *testing.T) {
 	})
 	e.ownerPresses(roomG, rtc.IntentVideo) // returns while the read is held
 	<-reading
-	if !e.inCall(roomG) {
-		t.Error("the room is not taken while the roster is read")
-	}
 	e.ownerLeaves(roomG)
 	close(goOn)
+	time.Sleep(100 * time.Millisecond)
+	if n := e.sess.dials.Load(); n != 0 || !e.idle(roomG) || len(e.hs.notices(roomG, bot)) != 0 {
+		t.Errorf("dialled %d times, idle %v, bot notices %q", n, e.idle(roomG), e.hs.notices(roomG, bot))
+	}
+}
+
+// Your leave ends the wait for the ring notification: the next press calls at once, with no
+// notice of the first membership, whose notification calls nobody any more.
+func TestGroupButtonWhileWaiting(t *testing.T) {
+	e := newGroupEnv(t, groupCalls(true), false)
+	e.h.t.pendingWait = 200 * time.Millisecond
+	first := e.ownerJoins(roomG)
+	e.ownerLeaves(roomG)
+	if !e.idle(roomG) {
+		t.Error("still waiting after your leave")
+	}
+	e.h.OnEvent(t.Context(), notification(roomG, owner, first.ID))
+	e.ownerPresses(roomG, rtc.IntentVideo)
+	e.ghostJoined(t)
+	e.dialled(t)
+	time.Sleep(300 * time.Millisecond)
+	if n, got := e.sess.dials.Load(), e.hs.notices(roomG, bot); n != 1 || len(got) != 0 {
+		t.Errorf("dialled %d times, bot notices %q", n, got)
+	}
+	e.ownerLeaves(roomG)
 	e.waitCallOver(roomG)
-	if n := e.sess.dials.Load(); n != 0 {
+}
+
+// A second device that joins while the first one's notification is awaited is no press of its
+// own: the first one's still calls, once.
+func TestGroupButtonSecondDeviceWhileWaiting(t *testing.T) {
+	e := newGroupEnv(t, groupCalls(true), false)
+	evt := e.ownerJoins(roomG)
+	e.h.OnEvent(t.Context(), member(roomG, owner, "DEV2", true, 0))
+	e.h.OnEvent(t.Context(), notification(roomG, owner, evt.ID))
+	e.ghostJoined(t)
+	e.dialled(t).end("hung up by the peer")
+	e.waitCallOver(roomG)
+	if n := e.sess.dials.Load(); n != 1 {
 		t.Errorf("dialled %d times", n)
 	}
+}
+
+// Waiting for the notification takes no slot: a contact's call is bridged meanwhile, and a
+// press whose notification comes then is refused as busy.
+func TestGroupButtonWaitTakesNoSlot(t *testing.T) {
+	e := newGroupEnv(t, groupCalls(true), false)
+	evt := e.ownerJoins(roomG)
+	leg := e.incoming(e.l, "CALL1", peerA, false)
+	if !e.h.Bridged(loginA, "CALL1") {
+		t.Fatal("the contact's call is not bridged")
+	}
+	e.ghostJoined(t)
+	e.h.OnEvent(t.Context(), notification(roomG, owner, evt.ID))
+	if got := e.botNotices(t, 1)[0]; got != noticeBusy.text {
+		t.Errorf("notice %q", got)
+	}
+	leg.end("hung up by the peer")
+	e.waitCallOver(roomA)
+	e.noDial(t)
 }
 
 // After an ordinary end the button works at once, whether you hung up or WhatsApp ended the
