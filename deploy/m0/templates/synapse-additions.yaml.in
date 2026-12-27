@@ -13,7 +13,7 @@
 # entirely instead of falling back. livekit_service_url must match .well-known byte for byte.
 # Synapse >= 1.164 docs call livekit_service_url "deprecated" and show `url: wss://...`. Keep livekit_service_url
 # anyway: Element X (ruma LiveKitRtcTransport) and Element Call 0.26.x require it. Do not add `url`: EC 0.26.x ignores it
-# and it is only meaningful when lk-jwt-service runs as an appservice (MSC4195), which M0 does not do.
+# and it is only meaningful when lk-jwt-service runs as an appservice (MSC4195), which this setup does not do.
 matrix_rtc:
   transports:
     - type: livekit

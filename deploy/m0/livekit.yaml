@@ -17,4 +17,4 @@ room:
   auto_create: false            # required: only lk-jwt-service (full-access users) may create rooms
 
 turn:
-  enabled: false                # existing coturn stays dedicated to legacy calls
+  enabled: false                # clients that cannot use UDP take ICE/TCP; legacy calls keep their own TURN server

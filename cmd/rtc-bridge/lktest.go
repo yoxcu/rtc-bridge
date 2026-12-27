@@ -40,7 +40,7 @@ func runLKTest(args []string) int {
 	tone := fs.Int("tone", 440, "frequency in Hz of the continuous tone we publish")
 	recordDir := fs.String("record-dir", ".", "directory for the rx-<identity>-<n>.wav recordings of remote tracks")
 	maxDur := fs.Duration("max-duration", 10*time.Minute, "leave the call after this long")
-	camera := fs.Bool("camera", false, "also receive the first remote VP8 camera at MEDIUM and log it (M7)")
+	camera := fs.Bool("camera", false, "also receive the first remote VP8 camera at MEDIUM and log it")
 	cameraIVF := fs.String("camera-ivf", "", "with -camera: record the camera's frames to this IVF file")
 	logLevel := fs.String("log-level", "info", "log level (trace, debug, info, warn, error)")
 	lkLevel := fs.String("lk-log-level", "warn", "log level for the LiveKit SDK and pion")
@@ -236,7 +236,7 @@ loop:
 	if leaveErr != nil {
 		v = append(v, probe.Check{Info: true, Name: "leave", What: leaveErr.Error()})
 	}
-	v.Print(os.Stdout, "M2 lk-test result",
+	v.Print(os.Stdout, "lk-test result",
 		"Still confirm by ear: Element played the tone, and the recordings contain your voice.")
 	if !v.OK() {
 		return 1

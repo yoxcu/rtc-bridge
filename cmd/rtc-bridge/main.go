@@ -13,15 +13,15 @@ import (
 const usage = `usage: rtc-bridge <command> [flags]
 
 commands:
-  wa-test   M1: pair, auto-answer one incoming WhatsApp voice call from -from +<number>, record it,
+  wa-test   pair, auto-answer one incoming WhatsApp voice call from -from +<number>, record it,
             play audio back (calls from anyone else ring on, unanswered);
-            M4a: with -dial +<number>, call out instead and test the call once it is accepted
-            -video: the video probe (record the peer's video, send a test pattern; docs/video-probe.md)
-            -watch (M8): log the call stanzas and call-log records this device gets, masked, on stdout; answers nothing
-  lk-test   M2: join a room's MatrixRTC call as the bot, publish a tone, record everyone's audio
-            -camera (M7): also receive the first remote camera as the bridge will, and log it
-  run       M3: ring a Matrix room for incoming WhatsApp voice and video calls; the first to join is connected
-            M4: "!call +<number>" in the room dials WhatsApp once someone joins the room's call
+            with -dial +<number>, call out instead and test the call once it is accepted
+            -video: the video probe (record the peer's video, send a test pattern)
+            -watch: log the call stanzas and call-log records this device gets, masked, on stdout; answers nothing
+  lk-test   join a room's MatrixRTC call as the bot, publish a tone, record everyone's audio
+            -camera: also receive the first remote camera as the bridge will, and log it
+  run       ring a Matrix room for incoming WhatsApp voice and video calls; the first to join is connected
+            "!call +<number>" in the room dials WhatsApp once someone joins the room's call
 
 run "rtc-bridge <command> -h" for flags.
 `

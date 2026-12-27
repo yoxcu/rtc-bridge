@@ -17,21 +17,20 @@ const quickReject = time.Second
 
 // callKind is what a verdict says differently per direction.
 type callKind struct {
-	milestone string // of the title
-	peer      string // the WhatsApp side's line, also its log field
-	trigger   string // what started the call: the timings count from it
-	doc       string // the test script
-	outbound  bool
+	name     string // of the title
+	peer     string // the WhatsApp side's line, also its log field
+	trigger  string // what started the call: the timings count from it
+	outbound bool
 }
 
 var (
-	incoming = callKind{milestone: "M3", peer: "caller", trigger: "the offer", doc: "docs/m3.md"}
-	outgoing = callKind{milestone: "M4", peer: "callee", trigger: "the command", doc: "docs/m4.md", outbound: true}
+	incoming = callKind{name: "incoming", peer: "caller", trigger: "the offer"}
+	outgoing = callKind{name: "outgoing", peer: "callee", trigger: "the command", outbound: true}
 )
 
 // title heads the verdict block.
 func (k callKind) title(out bridge.Outcome) string {
-	return fmt.Sprintf("%s call result (%s)", k.milestone, out.Result)
+	return fmt.Sprintf("%s call result (%s)", k.name, out.Result)
 }
 
 // runStats folds one call's per-second stats (bridge.CallOptions.OnStats) into the
@@ -145,7 +144,7 @@ func waRang(out bridge.Outcome) probe.Check {
 	c.What = fmt.Sprintf("%.1f s until the end", d.Seconds())
 	if out.Reason == "whatsapp: "+bridge.CalleeRejected && d < quickReject {
 		c.What += "; a reject this quick is a device, not a person: a linked WhatsApp Web/Desktop " +
-			"(meowcaller #25) or the phone busy with a call (docs/m4.md)"
+			"(meowcaller #25) or the phone busy with a call"
 	}
 	return c
 }
@@ -162,5 +161,5 @@ func confirmText(out bridge.Outcome, k callKind, video bool) string {
 		}
 		return text
 	}
-	return "Still note what the " + k.peer + "'s phone and Element showed (" + k.doc + ")."
+	return "Still note what the " + k.peer + "'s phone and Element showed."
 }

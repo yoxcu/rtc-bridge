@@ -3,7 +3,8 @@
 How the bridge works and why, with the numbered decisions (D1, D2, …) that comments in the code refer to. It grew
 with the project: early sections describe the state they were written in, and later decisions replace earlier ones
 where they say so. "You" is the bridge's operator. References to `m6-plan`, `sg3-plan`, `docs/m7.md`,
-`docs/research/…` and the like are to working notes that are not published. "wrb" is short for this module.
+`docs/research/…`, "question 3", "block 1b" and the like are to working notes that are not published; M0 to M8 and SG0
+to SG6 are the project's milestones. "wrb" is short for this module.
 
 ## 0. What differs from common descriptions
 
@@ -18,13 +19,13 @@ where they say so. "You" is the bridge's operator. References to `m6-plan`, `sg3
 | MSC4195 = "OpenID token → lk-jwt-service" | Merged MSC4195 specifies a homeserver endpoint `POST /_matrix/client/v1/rtc/livekit/get_token`. Synapse does **not** implement it (only proxies it to lk-jwt-service in appservice mode, MSC4512). All shipping clients (EC 0.26.1 in Element Web + Element X Android, EC 0.26.1 in Element X iOS release 26.10.8; 0.28.1-rc.1 on nightly) publish via the legacy OpenID → `/sfu/get` flow, which yields LiveKit identity `@user:hs:DEVICE`. | Bot uses `/sfu/get` like the clients (only that identity format maps to a legacy membership). |
 | MSC4075 "call notify" | Event sent today is `org.matrix.msc4075.rtc.notification` (`call.notify` deprecated). Declines: `org.matrix.msc4310.rtc.decline` (MSC4310 closed/folded into 4075 but type still used). MSC4075 is still open and renames things to `m.rtc.invite`. Element X Android rings only if `notification_type=="ring"` **and** an unexpired call.member exists within 3 s. | Bot sends its membership before the notification. |
 | MSC4140 "delayed events for membership expiry" | Delayed events are a dead-man switch (leave `{}` delayed 18 s, restarted every 4 s in EC). Expiry is the separate `expires` field (4 h). | §4.2 |
-| lk-jwt-service (implied Go) | Rewritten in **Rust** since v0.7.0 (AGPL-3.0). New env vars, new endpoints (`/get_token`, `/delegate_delayed_leave`). | M0 compose uses `ghcr.io/element-hq/lk-jwt-service:0.9.0`. |
-| Synapse `experimental_features` for MatrixRTC | `msc3266_enabled` removed in 1.153, `msc4222_enabled` removed in 1.164 (still needed below), `msc4140_enabled` **never existed** (MSC4140 is on iff `max_event_delay_duration` is set). Needed: `msc4143_enabled` + `matrix_rtc.transports`; optional `msc4075_enabled` (ring push rules, ≥1.163). | M0 Synapse diff. |
+| lk-jwt-service (implied Go) | Rewritten in **Rust** since v0.7.0 (AGPL-3.0). New env vars, new endpoints (`/get_token`, `/delegate_delayed_leave`). | `deploy/m0` uses `ghcr.io/element-hq/lk-jwt-service:0.9.0`. |
+| Synapse `experimental_features` for MatrixRTC | `msc3266_enabled` removed in 1.153, `msc4222_enabled` removed in 1.164 (still needed below), `msc4140_enabled` **never existed** (MSC4140 is on iff `max_event_delay_duration` is set). Needed: `msc4143_enabled` + `matrix_rtc.transports`; optional `msc4075_enabled` (ring push rules, ≥1.163). | `deploy/m0`'s Synapse additions. |
 | ".well-known rtc config" | Clients first query `GET /_matrix/client/unstable/org.matrix.msc4143/rtc/transports` (Synapse, `msc4143_enabled`). `.well-known` `org.matrix.msc4143.rtc_foci` is only the fallback. An empty or `url`-only transport list **breaks** Element X discovery (no fallback). | Configure both, identical `livekit_service_url`. |
 | "Element Call often enables RED" | Element Call sets `red:false, dtx:true`, mono, ≤48 kbps. SFU strips RED for our Go subscriber anyway. | Expect DTX gaps; no RED handling. |
 | "pion/opus is decode-only" | True for the only tag v0.1.0 (untagged main has a 48 kHz/20 ms CELT-only encoder). | libopus via `gopkg.in/hraban/opus.v2` (cgo), both directions. |
 | `WriteSample(media.Sample{Data, Duration})` | `lksdk.LocalTrack.WriteSample(sample, *SampleWriteOptions)`; neither it nor pion's track paces — caller must pace. Samples written before bind are silently dropped. | Our 20 ms pacer starts on bind. |
-| (new) EC delegated leave | EC POSTs (unauthenticated) to both `{livekit_service_url}/delegate_delayed_leave` and `{hs}/_matrix/client/unstable/io.element.msc4195/rtc/livekit/delegate_delayed_leave`; if either is non-404 (a CORS/network error counts as 404) it uses a **1 h** delayed leave delegated to lk-jwt-service, which in standalone mode cannot authenticate to Synapse ≥1.164. Result: crashed clients linger up to 1 h–4 h. | M0 Apache vhost returns 404 for the transport path; stock Synapse already 404s the HS path; m0-check asserts both. EC keeps its own 18 s/4 s loop. |
+| (new) EC delegated leave | EC POSTs (unauthenticated) to both `{livekit_service_url}/delegate_delayed_leave` and `{hs}/_matrix/client/unstable/io.element.msc4195/rtc/livekit/delegate_delayed_leave`; if either is non-404 (a CORS/network error counts as 404) it uses a **1 h** delayed leave delegated to lk-jwt-service, which in standalone mode cannot authenticate to Synapse ≥1.164. Result: crashed clients linger up to 1 h–4 h. | `deploy/m0`'s Apache vhost returns 404 for the transport path; stock Synapse already 404s the HS path; `deploy/m0/check.sh` asserts both. EC keeps its own 18 s/4 s loop. |
 | (new) Licensing | Both libsignal flavours pulled in by whatsmeow/hypermeow are GPL-3.0. | Bridge license must be GPL-compatible: AGPL-3.0-or-later (same as mautrix-whatsapp). |
 
 ## 1. Pins
@@ -247,10 +248,10 @@ PUT /_matrix/client/v3/rooms/{room}/state/org.matrix.msc3401.call.member/_@wa-rt
   "foci_preferred":[{"type":"livekit","livekit_service_url":"<exactly as in rtc/transports>","livekit_alias":"<room id>"}] }
 leave: same state key, content {}
 ```
-Confirmed 2026-10-28 against a real Element Call membership on the user's server: same field set and
+Confirmed 2026-10-28 against a real Element Call membership on the test server: same field set and
 values (incl. `focus_selection:"multi_sfu"`, `livekit_alias` = room id, `m.call.intent:"audio"`, no `created_ts`
 on first join). The Element X participant's event has the identical field set; only `m.call.intent` is `"video"`,
-because Element X starts non-DM calls with video intent. Media from both clients ran over UDP 7882 via the user's
+because Element X starts non-DM calls with video intent. Media from both clients ran over UDP 7882 via the server's
 own LiveKit, and LiveKit room names matched base64(sha256(JSON([room_id,"m.call#ROOM"]))).
 State key without leading `_` only for room versions `org.matrix.msc3757*`/`msc3779*`. The bot takes
 `livekit_service_url` from the same `/rtc/transports` response the clients use (byte-exact string
@@ -320,7 +321,7 @@ recreated without touching the WA leg.
   by a virtual clock, golden WAVs.
 - `pkg/matrix/rtc`: JSON golden tests for every event body above (copied from EC/js-sdk/ruma sources),
   plus a parser test fed with real EC 0.26.1 and EC 0.28.1-rc.1 events (not 0.28.0).
-- Every leg logs per-second media stats (ring fill, drops, PLC count, RTP loss) → what you paste back to me.
+- Every leg logs per-second media stats (ring fill, drops, PLC count, RTP loss) → what a live test is judged on.
 
 ## 7. Decisions (D1-D7 decided 2026-10-28; the later ones with their milestone)
 - **D1 — DECIDED (revised for the one-bridge goal): meowcaller HEAD
@@ -334,7 +335,7 @@ recreated without touching the WA leg.
   (which sets `org.matrix.msc3401.call.member` PL 0) and mark it as a DM. Consequences for M3/M4:
   - DM intent: EC rings, waits for pickup and uses autoLeaveWhenOthersLeft, so the human's EC hangs up
     when the bot leaves. The bot's own inbound ring uses `notification_type:"ring"`; Element X rings on that.
-  - Seen on the user's server 2026-10-28: a room not created by Element Web has no `call.member` entry, so
+  - Seen on the test server 2026-10-28: a room not created by Element Web has no `call.member` entry, so
     `state_default` 50 applies, and a PL-0 user only gets Legacy Call. The bot must therefore check at startup
     that it and the humans can send `org.matrix.msc3401.call.member` in the configured room. If they can't,
     it refuses to run and names the fix (Roles & Permissions → "Join Element Call calls" = Default).
@@ -348,11 +349,11 @@ recreated without touching the WA leg.
   room name doesn't say who is calling, so the bot posts an `m.notice` with the caller's name and number
   before it rings. (M5 gets the mapping for free: the portal is the contact.)
 - **D6 — DECIDED (M3): upgrade the test server's Synapse to ≥ 1.163 with `msc4075_enabled` before M3**, so the ring
-  gets the dedicated `invite_for_me` push rule (`sound: ring`). The user stays on `:latest` (1.164.1 on
+  gets the dedicated `invite_for_me` push rule (`sound: ring`). The server stays on `:latest` (1.164.1 on
   2026-10-28) and upgrades with `docker compose pull`. Tested locally on a 1.157 DB migrated to 1.163.2 and
   to 1.164.0: M2 e2e and the stale-leave test PASS, and the ring rule takes priority over `.m.rule.is_user_mention`.
   1.164 ignores the removed `msc4222_enabled`. Its delayed-event auth change only affects lk-jwt delegation,
-  which the test server's Apache already answers with a 404. Afterwards, re-run m0-check and lk-test.
+  which the test server's Apache already answers with a 404. Afterwards, re-run `deploy/m0/check.sh` and lk-test.
 - **D7 — DECIDED (M3): a Matrix decline (`org.matrix.msc4310.rtc.decline`) rejects the WhatsApp call.** If
   the 90 s ring times out, the bot leaves without rejecting and lets WhatsApp time out on its own.
 - **D8** (M4, the `!call` trigger) is listed with the M4 tests in §8.
@@ -522,7 +523,7 @@ calls (D42). The probes: `docs/m7.md` blocks 0 and 1. Each probe's answer lands 
 - **D41 — audio and our video share one reliable, ordered channel: accepted, with `-maxrate` as the one knob.
   Decided (question 9).** Block 1b: audio and our video 100 % over 3 minutes, no send underruns, the beeps in
   rhythm.
-- **D42 — `!wa call`: a voice call from Element Web. Decided (your answer to question 2).** You send `!wa
+- **D42 — `!wa call`: a voice call from Element Web. Decided (question 2).** You send `!wa
   call` in a portal. The contact's ghost joins the portal's call and rings you with a voice ring; your answer dials
   the contact as a WhatsApp voice call, with the ringback until the accept. It is M4's `!call` without a number,
   on the same core (`bridge.RunOutbound` with its ring) and the trigger's admission. Only the portal's owner, no
@@ -592,14 +593,14 @@ leg per call (G2, §3).
   in that group → `ErrNoLogin`, "`!wa call` works only in a WhatsApp chat your account is in"; one not loaded yet →
   "WhatsApp is not connected" (after D65's list).
 - **D61 — a full group `<offer>` is bridged only if a probe shows one** (conditional step S9). *Replaced by D76:* it was
-  seen on 2026-12-24, on the test device and on the main account.
+  seen on 2026-12-24, on both test accounts.
 - **D62 — the meowcaller clone:** branch `rtc-bridge-m8` in its own worktree, vendored from there; merged back
   when M8 lands.
-- **D63 — test accounts and groups (question 2):** `wrb-m8-a` (your main account and the throwaway) for the Matrix
-  half; `wrb-m8-b` (plus a third account) for real group media, which waits for that account: a second throwaway
-  not logged into this bridge, or another user's with their go for blocks 2 and 6 only (their login makes the
-  portal shared, which D47 refuses, so block 5 cannot run with it).
-- **D64 — order (question 9):** M8 deploys only after M7's the test server blocks passed (they did, 2026-11-07), as
+- **D63 — test accounts and groups (question 2):** `wrb-m8-a` (two test accounts) for the Matrix
+  half; `wrb-m8-b` (plus a third account) for real group media, which waits for that account: one not
+  logged into this bridge, or another bridge user's for blocks 2 and 6 only (their login makes the portal shared,
+  which D47 refuses, so block 5 cannot run with it).
+- **D64 — order (question 9):** M8 deploys only after M7's live tests passed (they did, 2026-11-07), as
   `mautrix-whatsapp:calls-m8`. *M8b:* that image is skipped; the deploy is `calls-m8b`, with the tiles.
 - **D65 — switched on by the config, per user, in two stages:** `calls.group_calls.users` (empty = group portals as
   before M8) and `calls.group_calls.multi` (false = only groups with one other member). Morty's deploy starts with
@@ -941,7 +942,7 @@ Signal fork itself is step 2, below.** Numbers SD… are the Signal plans' (`doc
   func (h *Hub) Offer(ctx context.Context, l *Login, o Offer)                   // ctx bounds the whole decision
   func (h *Hub) Bridged(login LoginKey, callID string) bool
   ```
-- **SD73 — calls are on by default (video) on every network** (the user's decision of 2026-12-25, for Signal as on WhatsApp;
+- **SD73 — calls are on by default (video) on every network** (decided 2026-12-25, for Signal as on WhatsApp;
   until then Signal's were off per user, silently, by a switch `Network.OptIn`, which is gone). A stored choice stays, also
   "off". Off is the same everywhere: an incoming call is left to the phones and the bridge's own notice, a call button gets
   "calls are off" and its ring is declined. A setting that cannot be read counts as a refusal, never as the default: no
