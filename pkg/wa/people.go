@@ -263,7 +263,7 @@ func (p *people) state(now time.Time, s meowcaller.VideoState) int {
 	shown := s.Sender.Device == who.filming.Device || !who.shows(now)
 	p.mu.Unlock()
 	if shown { // the switch's sink may take its time: not under p.mu
-		who.camera.state(s)
+		who.camera.state(now, s)
 		if s.Raw == signaling.VideoStateEnabled {
 			who.camera.expect(noPicture)
 		}

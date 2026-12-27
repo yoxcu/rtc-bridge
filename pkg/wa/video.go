@@ -42,7 +42,8 @@ type camera struct {
 	// report is what we last told the peer about its video (meowcaller's VideoReport); nil in
 	// a group call, also one a 1:1 call turned into: its cameras get no picture lines.
 	report func() (rtp.RtcpReceptionReport, bool)
-	rx     media.VideoRxStats // since the previous take
+	rx     media.VideoRxStats // since the previous take; its RTPOrientation is held (hold)
+	named  time.Time          // when a frame last named an orientation
 	ssrc   uint32             // the last frame's; 0 before the first
 	due    *time.Timer        // expect's; nil before the first
 	pic    picture            // logPicture's
@@ -136,13 +137,15 @@ func (c *camera) frame(now time.Time, f meowcaller.ParticipantVideoFrame) {
 	c.ssrc = f.SSRC
 	s := &c.rx
 	first := s.First.IsZero()
-	s.RTPOrientation = f.Orientation
-	o := orientation(f.Orientation, s.StanzaOrientation)
+	if f.Orientation >= 0 {
+		s.RTPOrientation, c.named = f.Orientation, now
+	}
+	o := orientation(s.RTPOrientation, s.StanzaOrientation)
 	turned := !first && o != s.Orientation
 	vf.Orientation = o
 	gap := now.Sub(s.Last)
 	s.Count(vf)
-	stanza := s.StanzaOrientation
+	held, stanza := s.RTPOrientation, s.StanzaOrientation
 	if c.report != nil {
 		c.logPicture(vf, gap)
 	}
@@ -151,22 +154,38 @@ func (c *camera) frame(now time.Time, f meowcaller.ParticipantVideoFrame) {
 	if first {
 		c.log.Info().Uint32("ssrc", f.SSRC).Bool("key", vf.Key()).Int("orientation", o).Msg("whatsapp video started")
 	} else if turned {
-		c.log.Info().Int("orientation", o).Int("rtp", f.Orientation).Int("stanza", stanza).
+		c.log.Info().Int("orientation", o).Int("rtp", held).Int("stanza", stanza).
 			Msg("whatsapp video orientation")
 	}
 	// Under the switch's lock: the sink sees no frame after escalated's Seal.
 	c.out.WriteVideo(vf)
 }
 
-// state takes a stanza about the camera: its orientation, and whether it is on, which the
+// turnLead is how much earlier than its stanza a turn of the phone may show in the packets:
+// 50 to 140 ms in the calls measured.
+const turnLead = 300 * time.Millisecond
+
+// hold is how long a packet's orientation lasts for the frames after it that name none, as
+// some phones leave it out of some, and in a group call of three all do: until the stanzas
+// name another one, unless the packets were just ahead of the stanza. The same one again
+// changes nothing: only the packets tell a rear camera (3 upright) from a front one (1).
+// c.mu must be held.
+func (c *camera) hold(now time.Time, stanza int) {
+	if stanza != c.rx.StanzaOrientation && now.Sub(c.named) > turnLead {
+		c.rx.RTPOrientation = -1
+	}
+	c.rx.StanzaOrientation = stanza
+}
+
+// state takes a stanza about the camera at now: its orientation, and whether it is on, which the
 // sink learns before any later frame: ahead of the IDR that follows a camera-on.
-func (c *camera) state(s meowcaller.VideoState) {
+func (c *camera) state(now time.Time, s meowcaller.VideoState) {
 	on, known := peerCameraOn(s.Raw)
 	c.mu.Lock()
 	c.rx.States++
 	c.rx.LastRaw = s.Raw
 	if s.Orientation >= 0 { // -1: this stanza carries none; keep the last real value
-		c.rx.StanzaOrientation = s.Orientation
+		c.hold(now, s.Orientation)
 	}
 	if known && !on {
 		c.rx.CameraOff = true
@@ -178,10 +197,11 @@ func (c *camera) state(s meowcaller.VideoState) {
 	}
 }
 
-// turn makes orientation the stanza's for the frames from now on; -1: none is known.
+// turn makes orientation the only one known for the frames from now on, the stanza's of the
+// device that films; -1: none is.
 func (c *camera) turn(orientation int) {
 	c.mu.Lock()
-	c.rx.StanzaOrientation = orientation
+	c.rx.RTPOrientation, c.rx.StanzaOrientation = -1, orientation
 	c.mu.Unlock()
 }
 
@@ -268,7 +288,7 @@ var turns = [4]int{0, 3, 2, 1}
 var stanzaRTP = map[int]int{1: 1, 2: 0, 4: 2}
 
 // orientation is the Leg's best value for a frame (m6-plan F22), in quarter turns: the
-// per-packet RTP value when the phone sends one, else the last stanza's
+// per-packet RTP value when one is known (hold), else the last stanza's
 // device_orientation, else -1 (also for a value outside 0-3 or a stanza value block 1b
 // did not see). The one place that converts WhatsApp's values (V2).
 func orientation(rtp, stanza int) int {
@@ -306,7 +326,7 @@ func (l *Leg) videoState(s meowcaller.VideoState) {
 	// wait for the accept and never ask for a switch of ours (D30's order trap).
 	now := l.clk.Now()
 	l.sendEvent(func(sn *sender) step { return sn.peerState(now, s.Raw) })
-	l.cam.state(s)
+	l.cam.state(now, s)
 	if s.Upgrade {
 		l.stanzas.add(func() { l.acceptUpgrade(l.clk.Now()) })
 	}

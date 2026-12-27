@@ -414,3 +414,61 @@ func TestOrientation(t *testing.T) {
 		}
 	}
 }
+
+// What the packets of a frame named lasts for frames that name nothing until the stanzas name
+// another orientation; then the stanza's counts. The same one again keeps it, and so does the
+// stanza that follows a turn the packets already showed.
+func TestOrientationOfThePacketsIsHeld(t *testing.T) {
+	l, _ := newFakeLeg()
+	c := l.cam
+	sink := &videoSink{}
+	c.SendVideoTo(sink)
+	key := mainClip(t)[0]
+	now := time.Unix(1000, 0)
+	frame := func(rtp int) {
+		now = now.Add(66 * time.Millisecond)
+		c.frame(now, meowcaller.ParticipantVideoFrame{AccessUnit: key, Orientation: rtp})
+	}
+	stanza := func(o int) { c.state(now, meowcaller.VideoState{Active: true, Raw: 1, Orientation: o}) }
+	check := func(what string, want ...int) {
+		t.Helper()
+		if got := sink.turned(); !slices.Equal(got, want) {
+			t.Errorf("%s: turned %v, want %v", what, got, want)
+		}
+		*sink = videoSink{}
+	}
+
+	stanza(1)
+	for _, rtp := range []int{1, -1, 1, -1} {
+		frame(rtp)
+	}
+	check("some frames name none", 3, 3, 3, 3)
+
+	// A third member joined: the packets name none any more, only the stanzas do.
+	now = now.Add(time.Second)
+	stanza(1)
+	frame(-1)
+	for _, o := range []int{2, 1, 4, 1} {
+		stanza(o)
+		frame(-1)
+	}
+	check("turned with three connected", 3, 0, 3, 2, 3)
+
+	// The rear camera, upright with two connected, then a third joins.
+	frame(3)
+	now = now.Add(time.Second)
+	stanza(1)
+	frame(-1)
+	check("rear", 1, 1)
+
+	// A turn shows in the packets first.
+	frame(0)
+	frame(-1)
+	stanza(2)
+	frame(-1)
+	check("the stanza after the packets", 0, 0, 0)
+
+	c.turn(-1) // another device films
+	frame(-1)
+	check("another device", -1)
+}

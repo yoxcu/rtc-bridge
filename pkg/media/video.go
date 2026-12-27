@@ -187,7 +187,7 @@ type VideoRxStats struct {
 	VideoCall         bool // a video call from its offer; else VideoOn, if set, is the first accepted switch
 	Upgrades          int  // accepted switches to video
 	Orientation       int  // the last frame's VideoFrame.Orientation (the leg's best value), -1 no frame yet
-	RTPOrientation    int  // the last per-packet value, -1 none seen (raw, for the verdict)
+	RTPOrientation    int  // the last per-packet value, -1 none seen, or none that still holds (raw, for the verdict)
 	StanzaOrientation int  // the last stanza's device_orientation, -1 none seen (raw)
 	States            int  // <video> state stanzas from the peer
 	LastRaw           int  // the last stanza's raw state, -1 none yet

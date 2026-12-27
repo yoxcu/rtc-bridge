@@ -876,14 +876,15 @@ live.**
 **Group video after the first real call, 2026-12-26. Built on `group-video` (cut from `group-audio`, with `group-extras`
 merged), not deployed.** That call (`calls-m8a`, `!wa call video`, a phone and a WhatsApp Web) showed: both see our camera
 from the start, voices stay clean, a member's picture comes at about 15 fps and is back at once after camera-on. The
-phone's own camera-off in a group is state 6 and on is 1, so ours are right. Its video packets carry **no** orientation;
-only its `<video>` stanzas do.
+phone's own camera-off in a group is state 6 and on is 1, so ours are right. Our parser finds no orientation in its video
+packets with three connected; its `<video>` stanzas have one. (Whether the packets carry one in another form: D87.)
 - **D82 — a member's `<video>` stanza turns, stops and starts that member's camera.** Replaces D73's third point.
   - The library names the sender (`VideoState.Sender`): the call stanza's `from` if that is a user's device, else its
     `participant`. `<call-id>@call` or nothing is unknown, which changes nobody. [Seen live for `mute_v2`: `from` is the
     device. That `<video>` has the same form is inferred; the log's `whatsapp peer video state person=0` would show that it
     has not.]
-  - The orientation holds for the device that said it until it says another one or its packets carry one. State 6 or 0 mutes
+  - The orientation holds for the device that said it until it says another one or its packets carry one (how long theirs
+    holds: D87). State 6 or 0 mutes
     the tile at once, 1 brings it back with the next frame. A stanza before the first frame, or before the roster names its
     device, waits for it. The 5 s without frames stay as the fallback for a phone that says nothing.
   - Each device's last word is kept: with two of one account in the call, an off of the one that is not shown does not keep
@@ -951,6 +952,21 @@ only its `<video>` stanzas do.
     the library goes by a queue time whose meaning is an assumption; and `admit` instead of the library's offer gate,
     because whether a call is bridged is decided after the offer (calls off, busy), so a group call that is not has to
     be dropped afterwards anyway.
+
+**The first group call with a phone and WhatsApp Web, 2026-12-27. Built on `group-fixes`, not seen live.**
+- **D87 — how long an orientation from the packets holds.** Seen: with two connected (one member and us) the phone's packets
+  name an orientation, with three our parser finds none. The library kept the last one for the rest of the call, so after a
+  phase of two every later stanza was ignored and turning the phone changed nothing.
+  - The library now says only what a picture's own packets name. The one place that holds a value is `camera.hold`: until a
+    stanza names another orientation, another device films, or the person leaves. A stanza within 0.3 s after the packets named
+    one does not end it: they show a turn first. The same orientation again keeps it, because only the packets tell a rear
+    camera (3 when upright) from a front one (1).
+  - 1:1 calls go through the same place. Their packets name it all the time, so nothing should change there.
+  - The library reads the value whatever else is in the header extension, at any length (whatsapp-rust #1470).
+  - **Open: a rear camera with three connected** is upside down when upright, unless the value from a phase of two still holds.
+    A stanza has only the phone's position. If the camera is switched while a value holds, that one is wrong until the phone is
+    turned. The log line `video RTP extension` shows whether the packets say it in another form; only if not is it worth
+    guessing the side from pairs of stanzas.
 
 **SG5 (1:1 Signal calls inside a mautrix-signal fork), step 1 of 3: the neutral hub, 2026-12-25. Built on `sg5`; the
 Signal fork itself is step 2, below.** Numbers SD… are the Signal plans' (`docs/research/sg*-plan.md`).
