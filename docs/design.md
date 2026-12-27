@@ -931,9 +931,11 @@ only its `<video>` stanzas do.
     nothing here. If a 1:1 accept cannot be sent, the call rings on elsewhere and the bridge says that it failed.
   - **Late and repeated audio** is dropped by the library alone, per stream; the counter `late_packets` is gone.
   - **Received video waits 100 ms for a packet out of order,** in the library; before, each cost the picture until a key frame.
-  - **On a congested relay our pictures are dropped whole** until a key frame, which our encoder is asked for at once
-    (`tx_video_dropped_sender`, which counts a pause's too).
-  - **The end:** a lost relay ends every call as `media_lost`, 1:1 ones too. A device that is busy no longer ends a call
+  - **On a congested relay our pictures are dropped whole** until a key frame, which our encoder is asked for at once, then
+    at most every 300 ms (`tx_video_dropped_sender`, which counts a pause's too). Congested means more than 15000 bytes
+    unacknowledged, the oldest for more than 800 ms: the bytes alone would also be a key frame on its way.
+  - **The end:** a lost relay ends every call as `media_lost`, 1:1 ones too, except an incoming one nobody has answered:
+    that rings on, and WhatsApp is told nothing. A device that is busy no longer ends a call
     we placed. A decline on your phone ends a ringing 1:1 call when the caller's terminate comes.
   - **Muting:** the library tells the contact once that we are not muted; we never mute.
   - **Kept, though the library has something like it:** our 45 s limit for old offers, by the offer's own time, because
