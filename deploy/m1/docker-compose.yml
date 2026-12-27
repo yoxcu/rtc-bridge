@@ -1,0 +1,21 @@
+# The bridges with calls. Remove the one you don't need.
+# Synapse runs on the host here. If it runs in Docker, put it on the same network, drop `ports` and use the
+# service names in the bridge configs instead of localhost.
+name: matrix-bridges
+
+services:
+  mautrix-whatsapp:
+    image: ghcr.io/yoxcu/mautrix-whatsapp:calls
+    volumes:
+      - ./whatsapp:/data
+    ports:
+      - "127.0.0.1:29318:29318"
+    restart: unless-stopped
+
+  mautrix-signal:
+    image: ghcr.io/yoxcu/mautrix-signal:calls
+    volumes:
+      - ./signal:/data
+    ports:
+      - "127.0.0.1:29328:29328"
+    restart: unless-stopped

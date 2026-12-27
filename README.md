@@ -32,7 +32,7 @@ against simulated phones.
 
 ## Requirements
 
-- One of the two forks above. Bridged rooms must be **unencrypted**.
+- One of the two forks above (`deploy/m1` runs their Docker images). Bridged rooms must be **unencrypted**.
 - Synapse with delayed events (`max_event_delay_duration`, MSC4140) and `matrix_rtc` transports (MSC4143).
 - LiveKit and lk-jwt-service, reachable by your clients. `deploy/m0` has an example setup.
 - ffmpeg with libx264 for video. The forks' Docker images contain it.
