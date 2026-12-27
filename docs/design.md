@@ -827,6 +827,9 @@ live.**
   notification on the phone of someone who did not answer. *The evidence is one run* (2026-12-26, `wa-test -watch`, times
   approximate): the wave was pressed at :20; an offer with us `invited` came at :20.3, the `reminder` at :27.3. Such an offer also
   comes without a wave (D76), so it is no sign of one. That a `reminder` comes only for a wave is not known.
+  - *Since D90* it is also a hint of the running call, if it names the call's creator [unknown whether a real one does] and is
+    no voice chat's. If the button would go into that call, the notice names it and `!wa call`; else only the WhatsApp app,
+    as a new call could ring the whole group. `joinable=` in the notice's log line says which.
   - **So the notice says only what the stanza says:** WhatsApp reminds you of the call that is running in this group. Not
     "waved", and no name: neither the creator nor the sender of the stanza is known to be the person who waved.
   - **When:** group calls that others start would ring there (D65's `users` and `multi`), your calls are not off, no call of ours is

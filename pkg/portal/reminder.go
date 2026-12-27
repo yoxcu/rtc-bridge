@@ -11,18 +11,24 @@ import (
 const remindGap = time.Minute
 
 // noticeReminder says no more than what is known of a reminder: not that someone waved, nor
-// who (D79).
-func (n Network) noticeReminder() notice {
-	return notice{"reminder", n.Name + " reminds you of the call that is running in this group. Use the " + n.Name +
-		" app to join it."}
+// who (D79). joinable: a call from this room goes into that call (D90), else it could ring
+// the whole group.
+func (n Network) noticeReminder(prefix string, joinable bool) notice {
+	text := n.Name + " reminds you of the call that is running in this group. "
+	if joinable {
+		return notice{"reminder_joinable", text + "To join it, use the call button here or send `" + prefix + " " +
+			CallCommandName + "`, or use the " + n.Name + " app."}
+	}
+	return notice{"reminder", text + "Use the " + n.Name + " app to join it."}
 }
 
 // Reminded is told by the network's code that l's account was asked to join the running call
 // callID of the group peer, without a ring: the bot says so in the group's room, if group
 // calls that others start ring there (groupOfferRefusal) and calls are on, once per call and
-// remindGap. Not while a call of ours is in the room. It does not wait for any of it.
-func (h *Hub) Reminded(l *Login, callID, peer string) {
-	log := h.log.With().Str("call_id", callID).Str("peer_jid", l.sess.LogPeer(l.ctx, peer)).Logger()
+// remindGap. joinable is noticeReminder's. Not while a call of ours is in the room. It does not wait for any of it.
+func (h *Hub) Reminded(l *Login, callID, peer string, joinable bool) {
+	log := h.log.With().Str("call_id", callID).Str("peer_jid", l.sess.LogPeer(l.ctx, peer)).
+		Bool("joinable", joinable).Logger()
 	go func() {
 		defer guard.Recover(log, nil)
 		ctx, cancel := context.WithTimeout(l.ctx, requestTimeout)
@@ -33,7 +39,7 @@ func (h *Hub) Reminded(l *Login, callID, peer string) {
 			return
 		}
 		log.Info().Stringer("room_id", room.ID).Msg("group call reminder: posting a notice")
-		h.botNotice(ctx, room.ID, h.net.noticeReminder(), log)
+		h.botNotice(ctx, room.ID, h.net.noticeReminder(h.d.CommandPrefix, joinable), log)
 	}()
 }
 

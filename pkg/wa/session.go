@@ -44,7 +44,7 @@ type Session struct {
 	log   zerolog.Logger
 	// signalling is the level of the offer and accept lines; see SetSignallingLevel.
 	signalling zerolog.Level
-	reminded   func(callID string, group types.JID) // OnReminder's
+	reminded   func(callID string, group types.JID, joinable bool) // OnReminder's
 
 	mu     sync.Mutex
 	offers map[string]offered   // call ID → what its offer said, until OnIncomingCall consumes it
@@ -215,17 +215,21 @@ func (s *Session) preHandle(evt any) {
 }
 
 // OnReminder registers fn for a <reminder> about a running group call that our account is
-// not in (D79), on whatsmeow's event goroutine: it must not block. Call it before connecting.
-func (s *Session) OnReminder(fn func(callID string, group types.JID)) { s.reminded = fn }
+// not in (D79), on whatsmeow's event goroutine: it must not block. joinable: DialGroup would
+// go into that call (D90). Call it before connecting.
+func (s *Session) OnReminder(fn func(callID string, group types.JID, joinable bool)) { s.reminded = fn }
 
 // reminder handles the call stanza node's <reminder> child, probably a member's wave (D79).
 // What it means and who sent it is not proven, so its line shows the shape of the whole stanza.
-// A stanza without a group is matched with the call's last offer.
+// A stanza without a group is matched with the call's last offer. One that names the call's
+// creator is also a hint of the running call (noteOffered), but for a voice chat; the sender
+// need not be the creator, so without one it is none.
 func (s *Session) reminder(ctx context.Context, m types.BasicCallMeta, node, child *waBinary.Node) {
+	s.mu.Lock()
+	of := s.offers[m.CallID]
+	s.mu.Unlock()
 	if groupOf(m, child).IsEmpty() {
-		s.mu.Lock()
-		m.GroupJID = s.offers[m.CallID].group
-		s.mu.Unlock()
+		m.GroupJID = of.group
 	}
 	self := ""
 	if info, ok := groupInfo(child); ok {
@@ -251,8 +255,14 @@ func (s *Session) reminder(ctx context.Context, m types.BasicCallMeta, node, chi
 	ev := s.callLine(ctx, s.log.Info(), m, child, true).Float64("age_s", age.Seconds()).Str("self", self).
 		Str("ignored", ignored).Str("stanza", s.shape(ctx, node))
 	stanzaDetails(ev, child).Msg("whatsapp call reminder")
-	if ignored == "" && s.reminded != nil {
-		s.reminded(m.CallID, group)
+	if ignored != "" {
+		return
+	}
+	if !m.CallCreator.IsEmpty() && !of.lightweight {
+		s.noteOffered(m, child)
+	}
+	if s.reminded != nil {
+		s.reminded(m.CallID, group, s.runningIn(group).callID == m.CallID)
 	}
 }
 

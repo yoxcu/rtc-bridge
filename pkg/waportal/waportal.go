@@ -53,7 +53,7 @@ func Attach(h *portal.Hub, key any, lk portal.LoginKey, owner id.UserID, cli *wh
 func attach(h *portal.Hub, key any, lk portal.LoginKey, owner id.UserID, s *wa.Session) *portal.Login {
 	l := h.Attach(key, lk, owner, session{s})
 	s.OnIncomingCall(func(o wa.Offer) { h.Offer(context.Background(), l, offer(s, o)) })
-	s.OnReminder(func(callID string, group types.JID) { h.Reminded(l, callID, group.String()) })
+	s.OnReminder(func(callID string, group types.JID, joinable bool) { h.Reminded(l, callID, group.String(), joinable) })
 	return l
 }
 

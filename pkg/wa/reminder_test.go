@@ -13,7 +13,8 @@ import (
 )
 
 // A <reminder> comes through the real meowcaller and whatsmeow (D79) and is handed on once,
-// with its group or the one of the call's last offer; not if our account is in the call, nor
+// with its group or the one of the call's last offer, and is a hint of the running call (D90) if
+// it names the creator and is no voice chat's; not if our account is in the call, nor
 // a replayed one. Its line shows the stanza's shape, with no number, group or name, and
 // nothing is sent.
 func TestReminder(t *testing.T) {
@@ -23,12 +24,18 @@ func TestReminder(t *testing.T) {
 		name    string
 		roster  waBinary.Node
 		offered bool // the call was offered before
+		chat    bool // that offer was a voice chat's
+		nobody  bool // it names no creator
+		app     bool // DialGroup would not go into the call
 		age     time.Duration
 		self    string
 		ignored string
 	}{
 		{name: "of a running call", roster: groupRoster(newGroup), self: "outgoing"},
 		{name: "without the group, offered before", roster: nameless, offered: true, self: "outgoing"},
+		{name: "of a voice chat", roster: groupRoster(newGroup), offered: true, chat: true, self: "outgoing", app: true},
+		{name: "without the creator", roster: groupRoster(newGroup), nobody: true, self: "outgoing", app: true},
+		{name: "without the creator, offered before", roster: groupRoster(newGroup), offered: true, nobody: true, self: "outgoing"},
 		{name: "without the group", roster: nameless, self: "outgoing", ignored: "it names no call of a group"},
 		{name: "we are in the call", roster: inviteRoster("4", "connected", ownLID), self: "connected", ignored: "our account is in the call"},
 		{name: "replayed", roster: groupRoster(newGroup), age: time.Hour, self: "outgoing", ignored: "stale (replayed after being offline)"},
@@ -36,28 +43,40 @@ func TestReminder(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t, nil)
 			var got []string
-			f.sess.OnReminder(func(callID string, group types.JID) {
+			f.sess.OnReminder(func(callID string, group types.JID, joinable bool) {
 				if group != newGroup {
 					t.Errorf("group %v", group)
 				}
+				if joinable == c.app {
+					t.Errorf("joinable %v", joinable)
+				}
 				got = append(got, callID)
 			})
+			var attrs waBinary.Attrs
+			if c.chat {
+				attrs = waBinary.Attrs{"lightweight": "1"}
+			}
 			if c.offered {
 				invited := groupRoster(newGroup)
 				invited.Content.([]waBinary.Node)[1].Attrs["state"] = "invited" // us: it does not ring
-				f.receive(f.offer(t, "C1", time.Now(), nil, invited))
+				f.receive(f.offer(t, "C1", time.Now(), attrs, invited))
 			}
 			sent := f.recordSends(t)
 			n := stanza("reminder", "C1", memberPN, waBinary.Attrs{"kind": "wave", "who": "Zoë", "caller_name": "zoe", "phone": memberPN.User})
 			n.Attrs["t"], n.Attrs["notify"] = strconv.FormatInt(time.Now().Add(-c.age).Unix(), 10), "zoe"
 			n.Content.([]waBinary.Node)[0].Content = []waBinary.Node{c.roster}
+			creator := peerLID
+			if c.nobody {
+				delete(n.Content.([]waBinary.Node)[0].Attrs, "call-creator")
+				creator = types.EmptyJID
+			}
 			f.receiveRaw(t, n)
 			if want := map[bool][]string{true: {"C1"}}[c.ignored == ""]; !slices.Equal(got, want) {
 				t.Errorf("handed on %q, want %q", got, want)
 			}
 			lines := f.lines(t, "whatsapp call reminder")
 			if len(lines) != 1 || lines[0]["level"] != "info" || lines[0]["self"] != c.self || lines[0]["ignored"] != c.ignored ||
-				lines[0]["creator"] != peerLID.String() || lines[0]["users"] != 3.0 {
+				lines[0]["creator"] != MaskJID(creator, types.EmptyJID) || lines[0]["users"] != 3.0 {
 				t.Fatalf("lines %v", lines)
 			}
 			shape := lines[0]["stanza"].(string)
@@ -71,6 +90,13 @@ func TestReminder(t *testing.T) {
 			}
 			if got := sent.take(); slices.ContainsFunc(got, func(s string) bool { return !strings.HasPrefix(s, "<ack") }) {
 				t.Errorf("sent %q", got)
+			}
+			want := runningCall{"C1", peerLID}
+			if c.app || c.ignored != "" {
+				want = runningCall{}
+			}
+			if got := f.sess.runningIn(newGroup); got != want {
+				t.Errorf("the running call is %v, want %v", got, want)
 			}
 			noLeak(t, f.logs.Bytes())
 		})

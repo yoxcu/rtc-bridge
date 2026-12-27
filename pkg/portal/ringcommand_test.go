@@ -216,7 +216,7 @@ func TestReminded(t *testing.T) {
 	remind := func(callID string, posted int, why string) {
 		t.Helper()
 		refused := len(e.logs.lines("group call reminder: no notice"))
-		e.h.Reminded(e.l, callID, groupG)
+		e.h.Reminded(e.l, callID, groupG, callID == "CALL2")
 		if why == "" {
 			waitFor(t, "the notice", func() bool { return len(e.hs.notices(roomG, bot)) == posted })
 			return
@@ -235,8 +235,9 @@ func TestReminded(t *testing.T) {
 	}
 	e.h.mu.Unlock()
 	remind("CALL1", 3, "")
-	if got := e.hs.notices(roomG, bot); got[0] != waNet.noticeReminder().text {
-		t.Errorf("notice %q", got[0])
+	if got := e.hs.notices(roomG, bot); got[0] != waNet.noticeReminder("!wa", false).text ||
+		got[1] != waNet.noticeReminder("!wa", true).text {
+		t.Errorf("notices %q", got)
 	}
 	if e.rings() != 0 || len(e.calls) != 0 || e.h.Bridged(loginA, "CALL1") {
 		t.Error("a reminder rang, or counts as a bridged call")
@@ -258,7 +259,7 @@ func TestReminded(t *testing.T) {
 
 	for _, cfg := range []Config{{}, groupCalls(false)} {
 		e := newGroupEnv(t, cfg, false)
-		e.h.Reminded(e.l, "CALL1", groupG)
+		e.h.Reminded(e.l, "CALL1", groupG, false)
 		waitFor(t, "the refusal", func() bool { return e.logs.line("group call reminder: no notice") != nil })
 		time.Sleep(20 * time.Millisecond)
 		if len(e.hs.notices(roomG, bot)) != 0 {
