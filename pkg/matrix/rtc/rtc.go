@@ -8,6 +8,7 @@ package rtc
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -254,7 +255,7 @@ func isStatus(err error, status int) bool {
 // decodeContent unmarshals an event's content into v, whether it came from /sync,
 // /state or bridgev2 (raw bytes, raw map or parsed struct).
 func decodeContent(evt *event.Event, v any) error {
-	raw, err := evt.Content.MarshalJSON()
+	raw, err := jsonv2.Marshal(&evt.Content)
 	if err != nil {
 		return err
 	}
