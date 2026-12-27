@@ -3,8 +3,8 @@
 Bridges WhatsApp and Signal calls into Matrix calls (MatrixRTC with LiveKit, as used by Element Call, Element Web and
 Element X). It is the call layer that these two forks share:
 
-- [yoxcu/whatsapp](https://github.com/yoxcu/whatsapp/tree/calls), a fork of mautrix-whatsapp
-- [yoxcu/signal](https://github.com/yoxcu/signal/tree/calls), a fork of mautrix-signal
+- [yoxcu/mautrix-whatsapp](https://github.com/yoxcu/mautrix-whatsapp/tree/calls), a fork of mautrix-whatsapp
+- [yoxcu/mautrix-signal](https://github.com/yoxcu/mautrix-signal/tree/calls), a fork of mautrix-signal
 
 Neither the mautrix project, WhatsApp, Signal nor Element is involved in it.
 
