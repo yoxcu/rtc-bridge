@@ -93,6 +93,7 @@ type hsReq struct {
 	User         id.UserID
 	Device       id.DeviceID
 	Body         map[string]any
+	Raw          string    // the body as sent
 	At, Done     time.Time // received, answered
 }
 
@@ -190,6 +191,7 @@ func (f *fakeHS) serve(w http.ResponseWriter, r *http.Request) {
 	req := hsReq{Method: r.Method, Path: strings.TrimPrefix(r.URL.Path, "/_matrix/client/"),
 		User: id.UserID(r.URL.Query().Get("user_id")), Device: id.DeviceID(r.URL.Query().Get("device_id")), At: time.Now()}
 	_ = json.Unmarshal(raw, &req.Body)
+	req.Raw = string(raw)
 	f.mu.Lock()
 	hold := f.hold
 	f.mu.Unlock()

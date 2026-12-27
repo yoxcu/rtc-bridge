@@ -156,11 +156,11 @@ func (m *Matrix) Notice(ctx context.Context, text string) error {
 
 // SendNotice posts an m.notice as cli, its body marked sensitive: mautrix logs every
 // request body otherwise (at debug, and on failure at error), and a notice names the
-// contact (m5-plan §10).
+// contact (m5-plan §10). Such a name need not be valid UTF-8, which JSON has to be.
 func SendNotice(ctx context.Context, cli *mautrix.Client, room id.RoomID, text string) error {
 	_, err := cli.MakeFullRequest(ctx, mautrix.FullRequest{Method: http.MethodPut,
 		URL:              cli.BuildClientURL("v3", "rooms", room, "send", event.EventMessage.Type, cli.TxnID()),
-		RequestJSON:      &event.MessageEventContent{MsgType: event.MsgNotice, Body: text},
+		RequestJSON:      &event.MessageEventContent{MsgType: event.MsgNotice, Body: strings.ToValidUTF8(text, "\uFFFD")},
 		SensitiveContent: true})
 	return err
 }

@@ -75,16 +75,19 @@ func TestMemberContent(t *testing.T) {
 	}
 }
 
-// assertJSON compares two JSON documents structurally.
+// assertJSON compares two JSON documents whatever their keys' order (mautrix sends a map's at
+// random), and their numbers as written: Matrix events take integers only, no 1.44e7.
 func assertJSON(t *testing.T, got, want string) {
 	t.Helper()
-	var g, w any
-	if err := json.Unmarshal([]byte(got), &g); err != nil {
-		t.Fatalf("got invalid JSON %q: %v", got, err)
+	parse := func(which, s string) (v any) {
+		d := json.NewDecoder(strings.NewReader(s))
+		d.UseNumber()
+		if err := d.Decode(&v); err != nil {
+			t.Fatalf("%s: invalid JSON %q: %v", which, s, err)
+		}
+		return v
 	}
-	if err := json.Unmarshal([]byte(want), &w); err != nil {
-		t.Fatalf("want invalid JSON: %v", err)
-	}
+	g, w := parse("got", got), parse("want", want)
 	if !reflect.DeepEqual(g, w) {
 		t.Fatalf("JSON mismatch\n got: %s\nwant: %s", got, want)
 	}

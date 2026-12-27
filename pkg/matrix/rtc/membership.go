@@ -211,7 +211,7 @@ func (m *Membership) keepAlive(life context.Context) {
 // run that crashed, was killed or whose Leave fell back to {}. The device and so the
 // state key are the same on every run, and a state write never cancels the writer's own
 // delayed events (m2-verify matrix §1): the old leave would fire into this membership,
-// whose join is byte-identical to the old one and so deduplicated into it. Best effort:
+// whose join has the same content as the old one and so is deduplicated into it. Best effort:
 // the keep-alive's read-back repairs what slips through.
 func (m *Membership) cancelStale(ctx context.Context) {
 	var resp struct {

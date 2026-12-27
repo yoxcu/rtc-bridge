@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"github.com/yoxcu/rtc-bridge/pkg/matrix/rtc"
 	"github.com/yoxcu/rtc-bridge/pkg/media"
 )
 
@@ -801,12 +803,16 @@ func TestRoomMembersToPeopleTarget(t *testing.T) {
 // tile what it needs to leave and join again: the same content on the same state key.
 func TestWithPeople(t *testing.T) {
 	var mu sync.Mutex
-	var sent []string // the call.member requests: the joins with path and content, and "leave"
+	var sent []any // the call.member requests: the joins with their path and content, and "leave"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		if r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/state/org.matrix.msc3401.call.member/") {
-			sent = append(sent, r.URL.Path+" "+string(body))
+			join := map[string]any{}
+			if err := json.Unmarshal(body, &join); err != nil {
+				t.Error(err)
+			}
+			sent = append(sent, []any{r.URL.Path, join})
 		} else if strings.HasSuffix(r.URL.Path, "/delayed_events/d1/send") {
 			sent = append(sent, "leave")
 		}
@@ -860,12 +866,27 @@ func TestWithPeople(t *testing.T) {
 		own.hide()
 		call.Hangup("over")
 		mu.Lock()
-		if len(sent) != 4 || !strings.Contains(sent[0], `"m.call"`) || sent[1] != "leave" || sent[2] != sent[0] || sent[3] != "leave" {
-			t.Errorf("sent %q, want a join, a leave and both again", sent)
+		join := []any{"/_matrix/client/v3/rooms/!room:hs/state/org.matrix.msc3401.call.member/_@bot:hs_BOT_m.call",
+			jsonObject(t, rtc.MemberContent(self, "BOT", "https://lk.hs", "!room:hs", rtc.IntentAudio))}
+		if want := []any{join, "leave", join, "leave"}; !reflect.DeepEqual(sent, want) {
+			t.Errorf("sent %v, want a join, a leave and both again: %v", sent, want)
 		}
 		sent = nil
 		mu.Unlock()
 	}
+}
+
+// jsonObject is v as a homeserver reads it.
+func jsonObject(t *testing.T, v any) (o map[string]any) {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err == nil {
+		err = json.Unmarshal(raw, &o)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o
 }
 
 // The call over line has the tiles' totals, and none of their fields for a call without

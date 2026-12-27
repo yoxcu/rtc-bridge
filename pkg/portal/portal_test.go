@@ -659,6 +659,9 @@ func TestUnmigratedPowerLevelsFixedBeforeJoin(t *testing.T) {
 		events["m.room.tombstone"] != float64(100) || pl["users"] == nil {
 		t.Errorf("power levels after the fix: %v", pl)
 	}
+	if want := `"` + string(bot) + `":9001`; !strings.Contains(pls[0].Raw, want) { // an integer, as Synapse demands
+		t.Errorf("sent %s, want %s in it", pls[0].Raw, want)
+	}
 	leg.end("hung up by the peer")
 	e.waitCallOver(roomA)
 

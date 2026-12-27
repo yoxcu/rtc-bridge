@@ -601,10 +601,10 @@ func TestMatrixNoticeNotLogged(t *testing.T) {
 	var logs strings.Builder
 	cli.Log = zerolog.New(&logs).Level(zerolog.TraceLevel)
 
-	if err := OpenMatrix(cli, "!room:hs", &http.Client{}, zerolog.Nop()).Notice(context.Background(), text); err != nil {
+	if err := OpenMatrix(cli, "!room:hs", &http.Client{}, zerolog.Nop()).Notice(context.Background(), text+"\xff"); err != nil {
 		t.Fatal(err)
 	}
-	if got["msgtype"] != "m.notice" || got["body"] != text {
+	if got["msgtype"] != "m.notice" || got["body"] != text+"\uFFFD" { // a name that is no valid UTF-8 costs no notice
 		t.Errorf("sent %v", got)
 	}
 	if strings.Contains(logs.String(), "Alice") || !strings.Contains(logs.String(), "<sensitive content omitted>") {
