@@ -3,7 +3,7 @@
 package bridge
 
 // A call whose LiveKit room is gone when it joins (D77), against the real Synapse, lk-jwt and
-// LiveKit. /home/vscode/.cache/m0-local/tests/noroom/e2e.sh runs it.
+// LiveKit. tests/noroom/e2e.sh runs it.
 
 import (
 	"net/http"
@@ -35,7 +35,7 @@ func (a *afterToken) RoundTrip(r *http.Request) (*http.Response, error) {
 func TestE2ENoRoom(t *testing.T) {
 	url := os.Getenv("WA_RTC_E2E_LK_URL")
 	if url == "" {
-		t.Skip("WA_RTC_E2E_LK_URL not set: run /home/vscode/.cache/m0-local/tests/noroom/e2e.sh")
+		t.Skip("WA_RTC_E2E_LK_URL not set: run tests/noroom/e2e.sh")
 	}
 	e := newE2EEnv(t, "noroom")
 	rs := lksdk.NewRoomServiceClient(strings.Replace(url, "ws", "http", 1), os.Getenv("WA_RTC_E2E_LK_KEY"), os.Getenv("WA_RTC_E2E_LK_SECRET"))

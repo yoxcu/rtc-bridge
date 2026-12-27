@@ -18,7 +18,7 @@ import (
 func TestE2EHold(t *testing.T) {
 	const script = "tests/hold/e2e.sh"
 	if os.Getenv("WA_RTC_E2E_HOLD") == "" {
-		t.Skip("WA_RTC_E2E_HOLD not set: run /home/vscode/.cache/m0-local/" + script)
+		t.Skip("WA_RTC_E2E_HOLD not set: run " + script)
 	}
 	e := newE2EEnv(t, e2eGetenv(t, script))
 	e.setupRooms(t, "A")

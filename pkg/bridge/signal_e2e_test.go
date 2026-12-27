@@ -6,7 +6,7 @@ package bridge_test
 // bot is the harness user alice), a Signal leg (pkg/sigleg over a scripted
 // sigtest.Call: it says 440 Hz once our accept went out and records what it gets), and
 // bob as the human, through lk-test (660 Hz) or raw client-API requests. The harness
-// script /home/vscode/.cache/m0-local/tests/sg3/e2e.sh sets the environment of
+// script tests/sg3/e2e.sh sets the environment of
 // e2e_test.go and runs only TestSignalE2E (m3's -run TestE2E does not match it).
 //
 // Every call is VideoNone, as sig-test -bridge's (SD50). Each scenario checks the
@@ -16,7 +16,7 @@ package bridge_test
 // TestSignalOutboundE2E is sg4-plan S38 (SD70): RunOutbound with the same Matrix leg,
 // dialling a scripted multi-device callee over sigtest.Net (real sig.Endpoints and
 // real pion ICE over the host's interfaces) as sig-test -bridge's !call does, run by
-// /home/vscode/.cache/m0-local/tests/sg4/e2e.sh (-run TestSignalOutboundE2E, which
+// tests/sg4/e2e.sh (-run TestSignalOutboundE2E, which
 // sg3's -run TestSignalE2E does not match).
 //
 // The calls with cameras are signal_video_e2e_test.go's.

@@ -9,7 +9,7 @@ package portal
 // 0). The WhatsApp side is fake (fake legs, a fake Dialer; the legs say 440 Hz and record
 // what they get, and have a camera, e2evideo.Source); bob is lk-test (real LiveKit media,
 // 660 Hz), raw client-API requests, or an in-process LiveKit viewer (e2evideo.Subscriber,
-// m6-plan §8.2). /home/vscode/.cache/m0-local/tests/m5/e2e.sh and tests/m6/e2e.sh set the
+// m6-plan §8.2). tests/m5/e2e.sh and tests/m6/e2e.sh set the
 // environment:
 //
 //	WA_RTC_E2E_HS               homeserver base URL
@@ -156,7 +156,7 @@ func e2eGetenv(t *testing.T, script string) func(string) string {
 	return func(k string) string {
 		v := os.Getenv(k)
 		if v == "" {
-			t.Skipf("%s not set: run /home/vscode/.cache/m0-local/%s", k, script)
+			t.Skipf("%s not set: run %s", k, script)
 		}
 		return v
 	}

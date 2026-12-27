@@ -9,7 +9,7 @@ package lk
 // came back): it must be back at the bot within 5 s, and ours at the human. The human's
 // own restart gives the bot a new track: the old one's reader must end with it, not at
 // Close. The camera (S6) joins the re-assert: TestE2EReassertCamera. The harness script
-// /home/vscode/.cache/m0-local/tests/m7/lk-reassert.sh runs both.
+// tests/m7/lk-reassert.sh runs both.
 
 import (
 	"math"

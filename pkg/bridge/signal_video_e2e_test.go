@@ -8,7 +8,7 @@ package bridge_test
 // incoming call is a scripted sigtest.Call; an outgoing one goes over sigtest.Net (real
 // pkg/sig on both sides). In Matrix, bob's camera is e2evideo's Publisher (Element Call's
 // layers), and a viewer watches the bot's. Run by
-// /home/vscode/.cache/m0-local/tests/sg6/e2e.sh (-run TestSignalVideoE2E, which no other
+// tests/sg6/e2e.sh (-run TestSignalVideoE2E, which no other
 // suite's -run matches).
 
 import (

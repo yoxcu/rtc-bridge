@@ -10,7 +10,7 @@ package lk
 // after a PLI (the Publisher answers one with one key frame, as a browser does),
 // follow the publisher's mute and unmute, and hand on nothing of the SFU's 8×8 blank
 // frames after the unpublish; its recording must decode. The harness script
-// /home/vscode/.cache/m0-local/tests/m7/lk-camera.sh builds lk-test and runs it:
+// tests/m7/lk-camera.sh builds lk-test and runs it:
 //
 //	WA_RTC_E2E_HS, WA_RTC_E2E_ROOM   the harness homeserver and its room
 //	WA_RTC_E2E_BOT_TOKEN             lk-test's login (alice)
@@ -44,7 +44,7 @@ func TestE2ELKTestCamera(t *testing.T) {
 	get := func(k string) string {
 		v := os.Getenv(k)
 		if v == "" {
-			t.Skipf("%s not set: run /home/vscode/.cache/m0-local/tests/m7/lk-camera.sh", k)
+			t.Skipf("%s not set: run tests/m7/lk-camera.sh", k)
 		}
 		return v
 	}

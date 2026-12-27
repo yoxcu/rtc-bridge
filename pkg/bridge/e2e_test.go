@@ -9,7 +9,7 @@ package bridge
 // publishing 660 Hz) or through raw client-API requests. The video scenarios of m6-plan
 // §8.2 add the fake leg's camera (e2evideo.Source, the Main clip at 15 fps) and watch the
 // bot's camera track with in-process LiveKit viewers (e2evideo.Subscriber). The harness
-// scripts /home/vscode/.cache/m0-local/tests/m3/e2e.sh, tests/m4/e2e.sh and
+// scripts tests/m3/e2e.sh, tests/m4/e2e.sh and
 // tests/m6/e2e.sh set the environment:
 //
 //	WA_RTC_E2E_HS           homeserver base URL
@@ -135,7 +135,7 @@ func newE2EEnv(t *testing.T, script string) *e2eEnv {
 	get := func(k string) string {
 		v := os.Getenv(k)
 		if v == "" {
-			t.Skipf("%s not set: run /home/vscode/.cache/m0-local/tests/%s/e2e.sh", k, script)
+			t.Skipf("%s not set: run tests/%s/e2e.sh", k, script)
 		}
 		return v
 	}

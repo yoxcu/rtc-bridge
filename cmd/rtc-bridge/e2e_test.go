@@ -6,7 +6,7 @@ package main
 // as the bot against the harness homeserver, with the human sending messages through
 // the client API. It checks what reaches the main loop (dialCommand) and the notices,
 // not the call (pkg/bridge's e2e runs RunOutbound). The harness script
-// /home/vscode/.cache/m0-local/tests/m4/e2e.sh sets WA_RTC_E2E_HS, WA_RTC_E2E_ROOM,
+// tests/m4/e2e.sh sets WA_RTC_E2E_HS, WA_RTC_E2E_ROOM,
 // WA_RTC_E2E_BOT_TOKEN and WA_RTC_E2E_HUMAN_TOKEN.
 
 import (
@@ -40,7 +40,7 @@ func TestE2ERouter(t *testing.T) {
 	get := func(k string) string {
 		v := os.Getenv(k)
 		if v == "" {
-			t.Skipf("%s not set: run /home/vscode/.cache/m0-local/tests/m4/e2e.sh", k)
+			t.Skipf("%s not set: run tests/m4/e2e.sh", k)
 		}
 		return v
 	}

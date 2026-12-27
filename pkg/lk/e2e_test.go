@@ -10,7 +10,7 @@ package lk
 // frames flow it appears, unmuted at the first written key frame, labelled 42e01f
 // packetization-mode 1, and carries the clip's access units unchanged. No Matrix: the
 // test makes its own room and tokens with the server's key (harnessSFU). The harness
-// script /home/vscode/.cache/m0-local/tests/m6/lk-camera.sh runs it.
+// script tests/m6/lk-camera.sh runs it.
 
 import (
 	"bytes"
@@ -51,7 +51,7 @@ func harnessSFU(t *testing.T, script string) e2eSFU {
 	get := func(k string) string {
 		v := os.Getenv(k)
 		if v == "" {
-			t.Skipf("%s not set: run /home/vscode/.cache/m0-local/tests/%s", k, script)
+			t.Skipf("%s not set: run tests/%s", k, script)
 		}
 		return v
 	}

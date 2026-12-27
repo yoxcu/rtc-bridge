@@ -6,7 +6,7 @@ package bridge
 // whom LiveKit lost, in both orders, and what the call does then. A client is lost with
 // SIGKILL (for good) or SIGSTOP (its network: no ICE, no websocket, no restart of its delayed
 // leave; SIGCONT brings all back, and lk-test rejoins by itself as Element Call does).
-// /home/vscode/.cache/m0-local/tests/hold/e2e.sh runs it, with pkg/portal's TestE2EHold.
+// tests/hold/e2e.sh runs it, with pkg/portal's TestE2EHold.
 
 import (
 	"os"
@@ -28,7 +28,7 @@ const e2eNobodyBack = "connection lost: nobody came back to the Matrix call with
 
 func TestE2EHold(t *testing.T) {
 	if os.Getenv("WA_RTC_E2E_HOLD") == "" {
-		t.Skip("WA_RTC_E2E_HOLD not set: run /home/vscode/.cache/m0-local/tests/hold/e2e.sh")
+		t.Skip("WA_RTC_E2E_HOLD not set: run tests/hold/e2e.sh")
 	}
 	e := newE2EEnv(t, "hold")
 	t.Run("hangup: lk-test", e.testHoldHangup)

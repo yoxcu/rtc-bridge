@@ -62,7 +62,8 @@ yours. Build with `-tags nolibopusfile`; cgo and libopus are required.
 go test -tags nolibopusfile ./...
 ```
 
-The tests tagged `e2e` need a local Synapse, LiveKit and lk-jwt-service.
+The tests tagged `e2e` need a local Synapse, LiveKit and lk-jwt-service. The scripts that start those and run the tests
+(`tests/…/e2e.sh`) are not published yet.
 
 ## License
 
