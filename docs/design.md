@@ -524,9 +524,10 @@ calls (D42). The probes: `docs/m7.md` blocks 0 and 1. Each probe's answer lands 
   clients do (whatsapp-rust #2402); before, both were zero. meowcaller does all of it.
   - **Why:** the phone's picture stays at 320x212 and about 10 fps. That the zeros or the missing reports hold it there is
     a guess; **no live call has shown it yet.**
-  - **What the log shows,** in 1:1 calls only: `whatsapp video size` at the first and each new size (`size`, `was`), and
-    every 10 s of picture `whatsapp video received`: `fps` and `kbps` of the pictures we got, and of our latest report
-    `reported_kbps` and `reported_loss` (0 to 1). The last two are missing while there is no report.
+  - **What the log shows,** in 1:1 calls only, until one turns into a group call: `whatsapp video size` at the first and
+    each new size (`size`, `was`), and every 10 s of picture `whatsapp video received`: `fps` and `kbps` of the pictures
+    we got, and of our latest report `reported_kbps` and `reported_loss` (0 to 1). The last two are missing while there
+    is no report.
 - **D40 — answering a WhatsApp video call with your camera off: our avatar after `sendIdle` (5 s), not at once.
   Decided (question 8).** So a camera that comes on a moment after the answer shows no off → on flip.
 - **D41 — audio and our video share one reliable, ordered channel: accepted, with `-maxrate` as the one knob.

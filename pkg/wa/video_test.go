@@ -225,6 +225,13 @@ func TestLegPictureLines(t *testing.T) {
 		c.frame(at.Add(time.Duration(i)*time.Second), meowcaller.ParticipantVideoFrame{AccessUnit: key})
 	}
 	check("a group call's camera")
+
+	l.escalated()
+	for range 12 { // two members' cameras of different sizes
+		frame(key, time.Second)
+		frame(big, time.Second)
+	}
+	check("after the call turned into a group call")
 }
 
 // The raw states (D17): 0 and 6 are off, 1, 3, 4 and 11 on, the others say nothing; the

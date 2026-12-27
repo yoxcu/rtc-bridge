@@ -264,9 +264,12 @@ func (l *Leg) setGroup(lid func(types.JID) types.JID) {
 // escalated turns video off both ways once a 1:1 call became a group call (D59, D48's
 // reason): the peer's frames, now any member's interleaved, are dropped and the sink is
 // told the camera is off, as if the call were VideoNone from here on (the switch's
-// Seal); our camera stops and no switch to video is accepted (the sender's escalated,
-// whose grouped is the one record of it).
+// Seal), and get no more picture lines; our camera stops and no switch to video is
+// accepted (the sender's escalated, whose grouped is the one record of it).
 func (l *Leg) escalated() {
 	l.cam.out.Seal()
+	l.cam.mu.Lock()
+	l.cam.report = nil
+	l.cam.mu.Unlock()
 	l.sendEvent(func(s *sender) step { return s.escalated() })
 }

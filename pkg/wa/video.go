@@ -37,15 +37,15 @@ type camera struct {
 	log     zerolog.Logger
 	request func(ssrc uint32) error // asks the sender of ssrc's frames for an IDR
 	out     media.VideoSwitch       // to SendVideoTo's sink
-	// report is what we last told the peer about its video (meowcaller's VideoReport); nil in
-	// a group call, whose cameras get no picture lines.
-	report func() (rtp.RtcpReceptionReport, bool)
 
-	mu   sync.Mutex
-	rx   media.VideoRxStats // since the previous take
-	ssrc uint32             // the last frame's; 0 before the first
-	due  *time.Timer        // expect's; nil before the first
-	pic  picture            // logPicture's
+	mu sync.Mutex
+	// report is what we last told the peer about its video (meowcaller's VideoReport); nil in
+	// a group call, also one a 1:1 call turned into: its cameras get no picture lines.
+	report func() (rtp.RtcpReceptionReport, bool)
+	rx     media.VideoRxStats // since the previous take
+	ssrc   uint32             // the last frame's; 0 before the first
+	due    *time.Timer        // expect's; nil before the first
+	pic    picture            // logPicture's
 }
 
 // noPicture is how long a camera that was turned on may show nothing before the log says so:
