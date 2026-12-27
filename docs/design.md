@@ -1001,7 +1001,8 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
   left. The button and `!wa call` both end in `Session.DialGroup`, which now means "get into this group's call": the running one
   if we know of one, else a new one.
   - **What we know is only a hint** (`Session.running`, one call per group, in memory): the last call we placed there, or that an
-    offer or a notice named, whether or not it rang here. It goes when WhatsApp says `group_call_ended`. After a restart it comes back
+    offer, a notice or a reminder (D79) named, whether or not it rang here. It goes when WhatsApp says `group_call_ended`,
+    and a call of ours goes when the server refuses it; ours never replaces one that was named while we placed it. After a restart it comes back
     with the offer that a device gets when it connects during a call (D76); so nothing is kept in the database. That this offer also
     comes for a call we had left is not known.
   - **WhatsApp decides:** the library's `JoinGroupCall` asks it who is connected (`<lobby query="1">`) and then sends the same
@@ -1009,6 +1010,7 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     by us.] The lobby also says whether it is a video call; in one without your camera we say 6, as in D84.
   - **Over** (nobody but us connected, no roster, an error): a new call. **No usable answer within 5 s:** nobody is
     called and the notice says so; the hint is dropped, so that the next try places a new call instead of failing for ever.
+    The notice says that, but not how to try: the button still waits D83's minute.
     **Any other failure:** a notice, and nobody is rung, because a new call would ring everybody.
   - **In it** (`Accepted`, the end of the ring tone) at the first roster that has us connected too. Without a key or a relay the
     library leaves after 20 s, and the notice says that going back in failed, not that nobody answered or that the call ended.

@@ -90,11 +90,19 @@ func (s *Session) DialGroup(ctx context.Context, group types.JID, targets []type
 	if err != nil {
 		return nil, MaskError(fmt.Errorf("place group call: %w", err))
 	}
-	leg, err := wired(call, func(l *Leg) { l.setGroup(lid) }, log)
+	s.notePlaced(group, runningCall{call.ID(), s.WA.Store.GetLID()})
+	leg, err := wired(call, func(l *Leg) {
+		l.setGroup(lid)
+		l.onDone = func() {
+			if l.Refused() { // it never came about
+				s.forgetRunning(call.ID())
+			}
+		}
+	}, log)
 	if err != nil {
+		s.forgetRunning(call.ID())
 		return nil, fmt.Errorf("place group call: %w", err)
 	}
-	s.noteRunning(group, runningCall{call.ID(), s.WA.Store.GetLID()})
 	return leg, nil
 }
 
@@ -114,9 +122,19 @@ func (s *Session) noteRunning(group types.JID, c runningCall) {
 	s.running[group.ToNonAD()] = c
 }
 
-// noteOffered is noteRunning for the group call that an offer or a notice names, whether it
-// rings here, only says that the call runs, or is from another device of ours. Not for a
-// voice chat, nor for an offer that tells of an end.
+// notePlaced is noteRunning for a call that we just placed, unless another one was named
+// meanwhile: that one runs, and the server probably refuses ours for it.
+func (s *Session) notePlaced(group types.JID, c runningCall) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.running[group.ToNonAD()]; !ok {
+		s.running[group.ToNonAD()] = c
+	}
+}
+
+// noteOffered is noteRunning for the group call that an offer, a notice or a reminder names,
+// whether it rings here, only says that the call runs, or is from another device of ours.
+// Not for a voice chat, nor for an offer that tells of an end.
 func (s *Session) noteOffered(m types.BasicCallMeta, data *waBinary.Node) {
 	group, creator := groupOf(m, data), m.CallCreator
 	if creator.IsEmpty() {
@@ -158,7 +176,7 @@ func (s *Session) rejoin(ctx context.Context, group types.JID, c runningCall, lo
 	switch {
 	case errors.Is(err, meowcaller.ErrGroupCallUnknown):
 		s.forgetRunning(c.callID)
-		return nil, MaskError(fmt.Errorf("go back into the group's running call: %w. Nobody was called; try again to start a new call", err))
+		return nil, MaskError(fmt.Errorf("go back into the group's running call: %w. Nobody was called; the next try places a new call", err))
 	case errors.Is(err, meowcaller.ErrGroupCallOver):
 		s.forgetRunning(c.callID)
 		return nil, err

@@ -25,6 +25,8 @@ type joiner struct {
 	dialer
 	got []string
 	err error
+	// placing runs while a new call is being placed: after its offer, before we have it.
+	placing func()
 }
 
 func (j *joiner) JoinGroupCall(ctx context.Context, callID string, creator types.JID) (*meowcaller.Call, error) {
@@ -37,7 +39,11 @@ func (j *joiner) JoinGroupCall(ctx context.Context, callID string, creator types
 
 func (j *joiner) GroupCallWithOptions(ctx context.Context, targets []string, opts meowcaller.GroupCallOptions) (*meowcaller.Call, error) {
 	j.got = append(j.got, "new")
-	return j.dialer.GroupCallWithOptions(ctx, targets, opts)
+	call, err := j.dialer.GroupCallWithOptions(ctx, targets, opts)
+	if j.placing != nil {
+		j.placing()
+	}
+	return call, err
 }
 
 func (j *joiner) take() (got []string) { got, j.got = j.got, nil; return got }
@@ -237,6 +243,9 @@ func TestRejoinFails(t *testing.T) {
 			}
 			if err != nil {
 				noLeak(t, []byte(err.Error()))
+				if c.name == "unknown" && !strings.HasSuffix(err.Error(), "Nobody was called; the next try places a new call") {
+					t.Errorf("error %v", err)
+				}
 			} else {
 				l.Hangup("over")
 			}
@@ -285,6 +294,66 @@ func TestRefusedByServer(t *testing.T) {
 			f.refuse(t, (*sent)[len(*sent)-1], c.code)
 			if !isDone(l) || !l.Refused() || l.EndReason() != c.reason {
 				t.Errorf("done %v, refused %v, reason %q", isDone(l), l.Refused(), l.EndReason())
+			}
+		})
+	}
+}
+
+// A new call that the server refused is no hint of a running one, nor does it replace the hint
+// of the call that runs, named before our own offer was out or before its refusal. A refused
+// rejoin keeps its hint: WhatsApp had just said that the call runs.
+func TestRefusedIsNotRunning(t *testing.T) {
+	const join = "join C1"
+	for _, c := range []struct {
+		name string
+		do   func(t *testing.T, f *fixture, j *joiner, offer, refuse func()) (*Leg, error)
+		ends bool // before DialGroup returns
+		next string
+	}{
+		{"nothing else known", func(t *testing.T, f *fixture, _ *joiner, _, refuse func()) (*Leg, error) {
+			l, err := f.dialGroup(t)
+			refuse()
+			return l, err
+		}, false, "new"},
+		{"refused at once", func(t *testing.T, f *fixture, j *joiner, _, refuse func()) (*Leg, error) {
+			j.placing = refuse
+			return f.dialGroup(t)
+		}, true, "new"},
+		{"another is offered while ours goes out", func(t *testing.T, f *fixture, j *joiner, offer, refuse func()) (*Leg, error) {
+			j.placing = offer
+			l, err := f.dialGroup(t)
+			refuse()
+			return l, err
+		}, false, join},
+		{"another is offered before the refusal", func(t *testing.T, f *fixture, _ *joiner, offer, refuse func()) (*Leg, error) {
+			l, err := f.dialGroup(t)
+			offer()
+			refuse()
+			return l, err
+		}, false, join},
+		{"a rejoin", func(t *testing.T, f *fixture, _ *joiner, offer, refuse func()) (*Leg, error) {
+			offer()
+			l, err := f.dialGroup(t)
+			refuse()
+			return l, err
+		}, false, join},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, j, sent := rejoinFixture(t, running)
+			l, err := c.do(t, f, j,
+				func() { f.receive(f.offer(t, "C1", time.Now(), nil, inviteRoster("3", "invited"))) },
+				func() { f.refuse(t, (*sent)[len(*sent)-1], "411") })
+			if (err != nil) != c.ends || err == nil && !l.Refused() {
+				t.Fatalf("leg %v, error %v\n%s", l, err, f.logs)
+			}
+			j.placing = nil
+			j.take()
+			if l, err = f.dialGroup(t); err != nil {
+				t.Fatal(err)
+			}
+			defer l.finish("test over")
+			if got := j.take(); len(got) != 1 || !strings.HasPrefix(got[0], c.next) {
+				t.Errorf("then dialled %q, want %q", got, c.next)
 			}
 		})
 	}

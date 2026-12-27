@@ -66,7 +66,7 @@ type Leg struct {
 	refused     bool   // Refused
 	answered    bool   // Answer was called and did not fail: what comes after is no longer another device's
 	acceptedBy  string // what closed accepted (AcceptedByAccept, …)
-	onDone      func() // Session.NewLeg's: forget the call once the leg is done
+	onDone      func() // Session.NewLeg's and DialGroup's: forget the call once the leg is done
 
 	// Video (video.go).
 	cam     *camera // the peer's: a 1:1 call's; a group call's members have their own (people.go)
