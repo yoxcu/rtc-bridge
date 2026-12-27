@@ -1043,6 +1043,12 @@ func (e *env) ownerCalls(room id.RoomID, intent rtc.Intent) *event.Event {
 	return evt
 }
 
+// ownerPresses is Element's call button as the owner: ownerCalls and its ring notification.
+func (e *env) ownerPresses(room id.RoomID, intent rtc.Intent) {
+	evt := e.ownerCalls(room, intent)
+	e.h.OnEvent(context.Background(), notification(room, owner, evt.ID))
+}
+
 // ownerLeaves sends the owner's leave for DEV.
 func (e *env) ownerLeaves(room id.RoomID) {
 	evt := member(room, owner, "DEV", false, 0)

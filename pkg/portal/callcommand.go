@@ -139,10 +139,9 @@ func (n Network) replyTooLarge(size, limit int) notice {
 // groupCallHow is how to call the group from its portal once you are in the room's
 // Element call, which Element Call never leaves by itself there and which refuses the
 // command (D50): the one instruction of the late-answer notice, D50's refusal and
-// noticeRejoined, whose minute the button waits. It names the command with prefix, as
-// noticeCallsOff does.
+// noticeRejoined. It names the command with prefix, as noticeCallsOff does.
 func (n Network) groupCallHow(prefix string) string {
-	return "To call this " + n.Name + " group, leave the Element call, then start it again after a minute or send `" +
+	return "To call this " + n.Name + " group, leave the Element call, then start it again or send `" +
 		prefix + " " + CallCommandName + "`."
 }
 

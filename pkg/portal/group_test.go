@@ -502,7 +502,7 @@ func TestGroupButton(t *testing.T) {
 			if tc.setting != "" {
 				e.kv.set(waNet.settingKey(owner), tc.setting)
 			}
-			evt := e.ownerCalls(roomG, tc.intent)
+			e.ownerPresses(roomG, tc.intent)
 			c := e.ghostJoined(t)
 			if c.cli.UserID != bot || c.mode != tc.mode || c.peopleVideo != tc.people || !c.For(owner) || c.For(carol) {
 				t.Errorf("joined as %s with %v, the tiles with %v", c.cli.UserID, c.mode, c.peopleVideo)
@@ -516,7 +516,6 @@ func TestGroupButton(t *testing.T) {
 			}
 			e.h.OnEvent(t.Context(), member(roomG, owner, "DEV", true, 0)) // a refresh
 			e.joins(roomG, owner, "DEV2")                                  // a second device
-			e.h.OnEvent(t.Context(), notification(roomG, owner, evt.ID))
 			leg.accept()
 			time.Sleep(100 * time.Millisecond)
 			leg.end("hung up by the peer")
@@ -557,7 +556,7 @@ func TestGroupButtonRefused(t *testing.T) {
 		name  string
 		cfg   *Config // nil: groupCalls(true)
 		setup func(e *env)
-		joins func(e *env) // nil: ownerJoins
+		joins func(e *env) // nil: ownerPresses
 		want  string       // the bot's notice, "" for none
 	}{
 		{name: "not listed", cfg: &Config{}},
@@ -581,19 +580,13 @@ func TestGroupButtonRefused(t *testing.T) {
 		}, want: noticeBusy.text},
 		{name: "late answer", setup: late(false), want: noticeGroupCallEnded("!wa").text},
 		{name: "rejoin after a lost connection", setup: late(true), want: noticeGroupCallEnded("!wa").text},
-		{name: "a rejoin of the same device", setup: func(e *env) {
-			e.h.OnEvent(t.Context(), member(roomG, owner, "DEV", true, time.Hour)) // from before the start
-			e.ownerLeaves(roomG)
+		{name: "your client's own rejoin", joins: func(e *env) { e.ownerJoins(roomG) }, want: noticeRejoined("!wa").text},
+		{name: "a rejoin beside another one's notification", joins: func(e *env) {
+			e.ownerJoins(roomG)
+			e.h.OnEvent(t.Context(), notification(roomG, owner, "$another"))
 		}, want: noticeRejoined("!wa").text},
-		{name: "another device left just now", setup: func(e *env) {
-			e.h.OnEvent(t.Context(), member(roomG, owner, "DEV2", true, time.Hour))
-			e.h.OnEvent(t.Context(), member(roomG, owner, "DEV2", false, 0))
-		}, want: noticeRejoined("!wa").text},
-		{name: "a rejoin with calls off", setup: func(e *env) {
-			e.kv.set(waNet.settingKey(owner), "off")
-			e.h.OnEvent(t.Context(), member(roomG, owner, "DEV", true, time.Hour))
-			e.ownerLeaves(roomG)
-		}, want: noticeCallsOff("!wa").text},
+		{name: "a rejoin with calls off", setup: func(e *env) { e.kv.set(waNet.settingKey(owner), "off") },
+			joins: func(e *env) { e.ownerJoins(roomG) }, want: noticeCallsOff("!wa").text},
 		{name: "another device is there", setup: func(e *env) {
 			evt := member(roomG, owner, "DEV2", true, 0)
 			e.hs.mu.Lock()
@@ -602,6 +595,8 @@ func TestGroupButtonRefused(t *testing.T) {
 		}, want: replyInElementCall("!wa").text},
 		{name: "somebody else is there", setup: func(e *env) { e.joins(roomG, carol, "CDEV") },
 			want: waNet.noticeJoinedOthers("!wa").text},
+		{name: "somebody else is there, as Element does it", setup: func(e *env) { e.joins(roomG, carol, "CDEV") },
+			joins: func(e *env) { e.ownerJoins(roomG) }, want: waNet.noticeJoinedOthers("!wa").text},
 		{name: "roster unreadable", setup: func(e *env) { e.sess.targetsErr = errors.New("iq timed out") }, want: replyRoster.text},
 		{name: "no members", setup: func(e *env) { e.sess.targets = nil }, want: replyNoMembers.text},
 		{name: "multi off", cfg: new(groupCalls(false)), want: replyMultiOff.text},
@@ -612,6 +607,7 @@ func TestGroupButtonRefused(t *testing.T) {
 				cfg = *tc.cfg
 			}
 			e := newGroupEnv(t, cfg, false)
+			e.h.t.pendingWait = 50 * time.Millisecond
 			if tc.setup != nil {
 				tc.setup(e)
 			}
@@ -619,7 +615,7 @@ func TestGroupButtonRefused(t *testing.T) {
 			if tc.joins != nil {
 				tc.joins(e)
 			} else {
-				e.ownerJoins(roomG)
+				e.ownerPresses(roomG, rtc.IntentVideo)
 			}
 			if tc.want != "" {
 				waitFor(t, "the bot's notice", func() bool { return len(e.hs.notices(roomG, bot)) == 1 })
@@ -645,7 +641,8 @@ func TestGroupButtonRefused(t *testing.T) {
 	}
 }
 
-// The events go on while the button's roster is read: your leave meanwhile calls nobody.
+// The events go on while the button's roster is read: your leave meanwhile calls nobody, though
+// the ring notification was there.
 func TestGroupButtonLeftDuringRead(t *testing.T) {
 	e := newGroupEnv(t, groupCalls(true), false)
 	reading, goOn := make(chan struct{}), make(chan struct{})
@@ -655,30 +652,155 @@ func TestGroupButtonLeftDuringRead(t *testing.T) {
 			once.Do(func() { close(reading); <-goOn })
 		}
 	})
-	e.ownerJoins(roomG) // returns while the read is held
+	e.ownerPresses(roomG, rtc.IntentVideo) // returns while the read is held
 	<-reading
-	if !e.inCall(roomG) {
-		t.Error("the room is not taken while the roster is read")
-	}
 	e.ownerLeaves(roomG)
 	close(goOn)
+	time.Sleep(100 * time.Millisecond)
+	if n := e.sess.dials.Load(); n != 0 || !e.idle(roomG) || len(e.hs.notices(roomG, bot)) != 0 {
+		t.Errorf("dialled %d times, idle %v, bot notices %q", n, e.idle(roomG), e.hs.notices(roomG, bot))
+	}
+}
+
+// Your leave ends the wait for the ring notification: the next press calls at once, with no
+// notice of the first membership, whose notification calls nobody any more.
+func TestGroupButtonWhileWaiting(t *testing.T) {
+	e := newGroupEnv(t, groupCalls(true), false)
+	e.h.t.pendingWait = 200 * time.Millisecond
+	first := e.ownerJoins(roomG)
+	e.ownerLeaves(roomG)
+	if !e.idle(roomG) {
+		t.Error("still waiting after your leave")
+	}
+	e.h.OnEvent(t.Context(), notification(roomG, owner, first.ID))
+	e.ownerPresses(roomG, rtc.IntentVideo)
+	e.ghostJoined(t)
+	e.dialled(t)
+	time.Sleep(300 * time.Millisecond)
+	if n, got := e.sess.dials.Load(), e.hs.notices(roomG, bot); n != 1 || len(got) != 0 {
+		t.Errorf("dialled %d times, bot notices %q", n, got)
+	}
+	e.ownerLeaves(roomG)
 	e.waitCallOver(roomG)
-	if n := e.sess.dials.Load(); n != 0 {
+}
+
+// A second device that joins while the first one's notification is awaited is no press of its
+// own: the first one's still calls, once.
+func TestGroupButtonSecondDeviceWhileWaiting(t *testing.T) {
+	e := newGroupEnv(t, groupCalls(true), false)
+	evt := e.ownerJoins(roomG)
+	e.h.OnEvent(t.Context(), member(roomG, owner, "DEV2", true, 0))
+	e.h.OnEvent(t.Context(), notification(roomG, owner, evt.ID))
+	e.ghostJoined(t)
+	e.dialled(t).end("hung up by the peer")
+	e.waitCallOver(roomG)
+	if n := e.sess.dials.Load(); n != 1 {
 		t.Errorf("dialled %d times", n)
 	}
 }
 
-// Whoever hangs up a running call may call the group again at once: only a leave without a
-// call of ours counts for the minute (D83).
+// Waiting for the notification takes no slot: a contact's call is bridged meanwhile, and a
+// press whose notification comes then is refused as busy.
+func TestGroupButtonWaitTakesNoSlot(t *testing.T) {
+	e := newGroupEnv(t, groupCalls(true), false)
+	evt := e.ownerJoins(roomG)
+	leg := e.incoming(e.l, "CALL1", peerA, false)
+	if !e.h.Bridged(loginA, "CALL1") {
+		t.Fatal("the contact's call is not bridged")
+	}
+	e.ghostJoined(t)
+	e.h.OnEvent(t.Context(), notification(roomG, owner, evt.ID))
+	if got := e.botNotices(t, 1)[0]; got != noticeBusy.text {
+		t.Errorf("notice %q", got)
+	}
+	leg.end("hung up by the peer")
+	e.waitCallOver(roomA)
+	e.noDial(t)
+}
+
+// After an ordinary end the button works at once, whether you hung up or WhatsApp ended the
+// call and you left Element's afterwards (D83). As seen live, the latter had every press
+// refused: the leave after it was taken for a lost connection, and so was the one after each
+// refused press.
 func TestGroupButtonAgain(t *testing.T) {
 	e := newGroupEnv(t, groupCalls(true), false)
-	for range 2 {
-		e.ownerJoins(roomG)
+	for _, youHangUp := range []bool{true, false, false, true} {
+		e.ownerPresses(roomG, rtc.IntentVideo)
 		e.ghostJoined(t)
-		e.dialled(t).accept()
+		leg := e.dialled(t)
+		leg.accept()
+		if !youHangUp {
+			time.Sleep(20 * time.Millisecond)
+			leg.end("group_call_ended")
+			e.waitCallOver(roomG)
+		}
 		e.ownerLeaves(roomG)
 		e.waitCallOver(roomG)
 	}
+	if e.logs.line("outbound trigger refused: declining for the bot and the ghost") != nil {
+		t.Error("a press was refused")
+	}
+}
+
+// Your client's own rejoin calls nobody, however long the connection was gone, and the button
+// works right after it: the call waits for the ring notification, which comes after the
+// membership.
+func TestGroupButtonAfterRejoin(t *testing.T) {
+	e := newGroupEnv(t, groupCalls(true), false)
+	e.h.t.pendingWait, e.h.t.lateRejoin = 100*time.Millisecond, time.Millisecond
+	for n := 1; n <= 2; n++ {
+		e.ownerJoins(roomG)
+		if got := e.botNotices(t, n)[n-1]; got != noticeRejoined("!wa").text {
+			t.Errorf("notice %q", got)
+		}
+		e.waitCallOver(roomG)
+		e.ownerLeaves(roomG)
+		time.Sleep(5 * time.Millisecond)
+	}
+	evt := e.ownerJoins(roomG)
+	time.Sleep(20 * time.Millisecond)
+	if n := e.sess.dials.Load(); n != 0 || len(e.calls) != 0 {
+		t.Fatalf("%d dials, %d joins without a ring notification", n, len(e.calls))
+	}
+	for range 2 { // a repeated notification changes nothing
+		e.h.OnEvent(t.Context(), notification(roomG, owner, evt.ID))
+	}
+	e.ghostJoined(t)
+	e.dialled(t)
+	e.ownerLeaves(roomG)
+	e.waitCallOver(roomG)
+}
+
+// After a call that ended with your connection lost the button waits for the minute, and
+// what you press meanwhile does not make it longer (D83).
+func TestGroupButtonAfterLoss(t *testing.T) {
+	e := newGroupEnv(t, groupCalls(true), false)
+	e.h.t.hold, e.h.t.lateRejoin = 20*time.Millisecond, 400*time.Millisecond
+	e.ownerPresses(roomG, rtc.IntentVideo)
+	e.ghostJoined(t)
+	e.dialled(t).accept()
+	waitFor(t, "the answer", func() bool { return e.logs.line("the callee accepted the WhatsApp call") != nil })
+	e.lost.Store(true)
+	e.ownerLeaves(roomG)
+	e.waitCallOver(roomG)
+	over := time.Now()
+	e.lost.Store(false)
+	for n := 2; n <= 4; n++ {
+		e.ownerPresses(roomG, rtc.IntentVideo)
+		if got := e.botNotices(t, n)[n-1]; got != noticeGroupCallEnded("!wa").text {
+			t.Errorf("notice %q", got)
+		}
+		e.ownerLeaves(roomG)
+	}
+	if n := e.sess.dials.Load(); n != 1 {
+		t.Errorf("dialled %d times, want 1", n)
+	}
+	time.Sleep(time.Until(over.Add(410 * time.Millisecond)))
+	e.ownerPresses(roomG, rtc.IntentVideo)
+	e.ghostJoined(t)
+	e.dialled(t)
+	e.ownerLeaves(roomG)
+	e.waitCallOver(roomG)
 }
 
 // A late answer to our ring calls nobody (D83).

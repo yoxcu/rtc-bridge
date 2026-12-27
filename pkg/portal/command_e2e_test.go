@@ -40,6 +40,18 @@ func (e *e2eEnv) rawJoinIntent(t *testing.T, room id.RoomID, intent rtc.Intent) 
 	return key
 }
 
+// rawPress is rawJoin with the ring notification that Element Call sends when a person starts
+// the call.
+func (e *e2eEnv) rawPress(t *testing.T, room id.RoomID) string {
+	t.Helper()
+	key, member := e.rawJoin(t, room)
+	if _, err := e.human.SendMessageEvent(t.Context(), room, rtc.NotificationEventType,
+		rtc.NotificationContent(member, nil, 90*time.Second, time.Now(), rtc.IntentAudio)); err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
 // ghostJoins are the ghost's non-empty call.member events in room since since.
 func (e *e2eEnv) ghostJoins(t *testing.T, room Room, since time.Time) []*event.Event {
 	t.Helper()

@@ -287,6 +287,10 @@ func TestGroupOfferNoAnswer(t *testing.T) {
 			})
 		}, notRungUnreadable},
 		{"you left it a moment ago", func(e *env) { e.ownerLeaves(roomG) }, notRungRejoin},
+		{"you left while its ring notification was awaited", func(e *env) {
+			e.ownerJoins(roomG)
+			e.ownerLeaves(roomG)
+		}, notRungRejoin},
 		{"you left longer ago", func(e *env) {
 			e.h.t.lateRejoin = time.Millisecond
 			e.ownerLeaves(roomG)
