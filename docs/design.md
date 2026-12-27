@@ -793,12 +793,22 @@ runbook: runs 2ia, 2ia2 and 2ib passed); the bridge itself has not.
 
 **Two additions to group calls, 2026-12-26. Built on `group-extras`, now in `group-video`, not deployed, nothing of it seen
 live.**
-- **D78 — `!wa ring [name]` rings someone of the running group call again.** For whoever may use `!wa call` there
-  (`Hub.commandRoom` is both commands' check), in a call you started or one you answered. One command sends one ring.
-  - **Who:** the members in the call's roster that are not `connected`. Without a name the only one is rung, or the reply lists
-    them. A name is the ghost's in the room, upper and lower case alike: the whole name, or else a part that fits
-    nobody else in the call. Who has no ghost there is named as the notices name a contact, with the number. Unknown,
-    ambiguous and connected people get a reply that says so.
+- **D78 — `!wa ring [name]` rings people of the running group call again.** For whoever may use `!wa call` there
+  (`Hub.commandRoom` is both commands' check), in a call you started, answered or went back into. *Changed on 2026-12-27, as
+  you asked:* without a name it rings everyone (before: the only one, or a list), and a name need not be exact.
+  - **Without a name:** everyone in the call's roster who is not `connected`, once each, but for those whose phone rings at the
+    moment (`outgoing`, or `receipt` once the ring reached a device: seen in the roster after such a ring on 2026-12-27).
+    The reply names who is rung, whose ring failed, and who was being rung already. If all are, it says how to ring one by name.
+  - **With a name:** that one, also while their phone rings: should WhatsApp leave somebody at `receipt` after a ring that ran out
+    [unknown], this is the way out. The name is looked for among everyone in the call, so that someone who is in it gets "is in the
+    call already". One match is rung; several are listed and nobody is rung; none gives the list.
+  - **What matches** (`named`, `nameKey`): names are the ghosts' in the room; who has none there is named as the notices name a
+    contact, with the number. Case, accents, punctuation and what stands in brackets at the end ("(WA)") do not count. The first
+    rule that anyone meets decides: the same name with the brackets; the same name; each word a part of a word of theirs, in any
+    order; the same with typing errors, one per word of 4 letters or more, two from 8 on (missing, extra, wrong or swapped
+    letters). Accents are taken off with `golang.org/x/text`, which the module graph had already.
+  - **There is no limit in time** against ringing somebody again and again, and there was none before: only "once per command",
+    "not who is being rung" and the next point.
   - **From when:** once a first voice came from WhatsApp (meowcaller's `CallPhaseActive`). Before, everybody's phone rings anyway.
   - **`pkg/portal` knows only `MemberRinger`,** two methods of a leg with the people as `Resolver.Member` takes them; `wa.Leg`
     has them for a group call, Signal's legs have none.
@@ -809,8 +819,8 @@ live.**
     [inferred: that WhatsApp takes it from us, for someone who is in the roster already, and in a group's call.]
     **In a call that others started** it is also unproven that a member who is not the creator may ring at all; the stanza names the
     creator as such.
-  - A refused ring leaves the call alone: meowcaller took every refused `<offer>` for the end of the call, now only until the
-    call is active (`onCallAck`).
+  - A refused ring leaves the call alone (`onCallRefused`), and the reply does not know of it: "ringing" means that the
+    offer went out.
   - The fork registers it beside `call`: `portal.RingCommandName`, `RingCommandArgs`, `waportal.Network.RingCommandHelp()` and
     `Hub.RingCommand`, which takes the same arguments as `CallCommand` and always has a reply.
 - **D79 — a `<reminder>` gets one notice in the group's room; it rings nothing.** It is probably the "wave", which shows a

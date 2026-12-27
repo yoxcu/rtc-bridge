@@ -407,29 +407,34 @@ func (l *Leg) setPeople(lid func(types.JID) types.JID) {
 }
 
 // Members are the people of a running group call's latest roster (portal.MemberRinger), us
-// left out, by Person's ID: who is connected, as meowcaller's RingParticipant takes it, and
-// who is not. Nobody before the first voice reached us: until then meowcaller rings nobody.
-func (l *Leg) Members() (in, out []string) {
+// left out, by Person's ID: who is connected, as meowcaller's RingParticipant takes it, whose
+// phone rings, and who is not in it otherwise. Nobody before the first voice reached us: until
+// then meowcaller rings nobody.
+func (l *Leg) Members() (in, ringing, out []string) {
 	st, ok := l.call.GroupState()
 	if !l.group || !ok || l.call.State() != meowcaller.CallPhaseActive {
-		return nil, nil
+		return nil, nil, nil
 	}
 	p := l.people
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, m := range st.Participants {
-		switch {
-		case m.Self:
-		case m.State == "connected":
-			in = append(in, p.account(m.JID, m.PN).id)
-		default:
-			out = append(out, p.account(m.JID, m.PN).id)
+		if m.Self {
+			continue
 		}
+		list := &out
+		switch m.State {
+		case "connected":
+			list = &in
+		case "outgoing", "receipt": // someone rings them; then: the ring reached a device of theirs
+			list = &ringing
+		}
+		*list = append(*list, p.account(m.JID, m.PN).id)
 	}
-	return in, out
+	return in, ringing, out
 }
 
-// RingMember rings person, one of Members' who are out, again: one offer of this call to all
+// RingMember rings person, one of Members' who are not in the call, again: one offer of this call to all
 // their devices. The error is masked as Dial's.
 func (l *Leg) RingMember(ctx context.Context, person string) error {
 	return MaskError(l.call.RingParticipant(ctx, person))

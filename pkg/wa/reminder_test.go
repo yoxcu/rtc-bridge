@@ -82,19 +82,22 @@ func TestReminder(t *testing.T) {
 func TestMembers(t *testing.T) {
 	pt := newPeopleTest(t)
 	st := meowcaller.GroupCallState{TransactionID: 1, Participants: []meowcaller.GroupCallParticipant{
-		participant(memberPN, types.EmptyJID, "connected", 2), participant(peerLID, types.EmptyJID, "invited", -1)}}
+		participant(memberPN, types.EmptyJID, "connected", 2), participant(peerLID, types.EmptyJID, "invited", -1),
+		participant(types.NewJID("31", types.HiddenUserServer), types.EmptyJID, "outgoing", -1),
+		participant(types.NewJID("32", types.HiddenUserServer), types.EmptyJID, "receipt", -1)}}
 	us := participant(ownLID, types.EmptyJID, "connected", 1)
 	us.Self = true
 	st.Participants = append(st.Participants, us)
 	pt.f.roster = st
 	pt.l.groupState(st)
-	if in, out := pt.l.Members(); in != nil || out != nil {
-		t.Errorf("before the call runs: %q %q", in, out)
+	if in, ringing, out := pt.l.Members(); in != nil || ringing != nil || out != nil {
+		t.Errorf("before the call runs: %q %q %q", in, ringing, out)
 	}
 	pt.f.phase = meowcaller.CallPhaseActive
-	in, out := pt.l.Members()
-	if !slices.Equal(in, []string{memberLID.String()}) || !slices.Equal(out, []string{peerLID.String()}) {
-		t.Errorf("in %q, out %q", in, out)
+	in, ringing, out := pt.l.Members()
+	if !slices.Equal(in, []string{memberLID.String()}) || !slices.Equal(ringing, []string{"31@lid", "32@lid"}) ||
+		!slices.Equal(out, []string{peerLID.String()}) {
+		t.Errorf("in %q, ringing %q, out %q", in, ringing, out)
 	}
 	if id := pt.l.People().Connected()[0].ID(); id != in[0] {
 		t.Errorf("People names them %q", id)
@@ -109,8 +112,8 @@ func TestMembers(t *testing.T) {
 
 	one, f := newFakeCallLeg(&fakeCall{roster: st, phase: meowcaller.CallPhaseActive}, pt.l.log)
 	defer one.finish("test over")
-	if in, out := one.Members(); in != nil || out != nil {
-		t.Errorf("a 1:1 call: %q %q %v", in, out, f)
+	if in, ringing, out := one.Members(); in != nil || ringing != nil || out != nil {
+		t.Errorf("a 1:1 call: %q %q %q %v", in, ringing, out, f)
 	}
 }
 

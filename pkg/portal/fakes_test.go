@@ -606,12 +606,12 @@ type fakeLeg struct {
 	group                 string   // DialGroup's group (empty: Dial's leg)
 	targets               []string // DialGroup's targets
 
-	mu       sync.Mutex
-	log      []string // "answer", "reject", "drop", "hangup <reason>"
-	hungUpAt time.Time
-	reason   string
-	in, away []string // Members'
-	ringErr  error    // RingMember's
+	mu                sync.Mutex
+	log               []string // "answer", "reject", "drop", "hangup <reason>"
+	hungUpAt          time.Time
+	reason            string
+	in, ringing, away []string         // Members'
+	ringErr           map[string]error // RingMember's, by person
 }
 
 func newFakeLeg() *fakeLeg {
@@ -653,15 +653,15 @@ func (l *fakeLeg) PauseMedia(paused bool) {
 	}
 }
 
-func (l *fakeLeg) Members() (in, out []string) {
+func (l *fakeLeg) Members() (in, ringing, out []string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.in, l.away
+	return l.in, l.ringing, l.away
 }
 
 func (l *fakeLeg) RingMember(_ context.Context, person string) error {
 	l.record("ring " + person)
-	return l.ringErr
+	return l.ringErr[person]
 }
 
 func (l *fakeLeg) Play(media.Source)         {}
