@@ -205,6 +205,16 @@ func (c *camera) turn(orientation int) {
 	c.mu.Unlock()
 }
 
+// left turns the camera off when its person leaves the call: nobody else says so, and the last
+// picture would stand still for media.CameraIdle. They may come back with the other camera.
+func (c *camera) left() {
+	c.mu.Lock()
+	c.rx.CameraOff, c.rx.RTPOrientation = true, -1
+	c.expectNone()
+	c.mu.Unlock()
+	c.out.SetVideoActive(false)
+}
+
 // expect warns if the camera shows no frame within d.
 func (c *camera) expect(d time.Duration) {
 	c.mu.Lock()

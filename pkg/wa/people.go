@@ -280,12 +280,25 @@ func (p *people) addVideo(rx *media.VideoRxStats) {
 	}
 }
 
-// update takes a group call's roster.
+// update takes a group call's roster. The camera of whoever left goes off at once, and is on
+// again when they are back, unless its device said last that it is off; a picture shows with
+// the next key frame.
 func (p *people) update(st meowcaller.GroupCallState) {
+	left, back := p.roster(st)
+	for _, who := range left { // the switch's sink may take its time: not under p.mu
+		who.camera.left()
+	}
+	for _, who := range back {
+		who.camera.out.SetVideoActive(true)
+	}
+}
+
+// roster is update's part under p.mu: who left, and who is there with a camera that is not off.
+func (p *people) roster(st meowcaller.GroupCallState) (left, back []*person) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.over {
-		return
+		return nil, nil
 	}
 	in := map[*person]bool{}
 	for _, m := range st.Participants {
@@ -297,11 +310,18 @@ func (p *people) update(st meowcaller.GroupCallState) {
 	}
 	p.decided = p.decided || len(in) > 0
 	if !p.decided {
-		return
+		return nil, nil
 	}
 	for _, who := range p.list {
-		p.connect(who, in[who])
+		switch {
+		case !p.connect(who, in[who]):
+		case !in[who]:
+			left = append(left, who)
+		case !who.word(who.filming).off:
+			back = append(back, who)
+		}
 	}
+	return left, back
 }
 
 // accepted connects the one person of a 1:1 call: the member answered.
@@ -330,11 +350,11 @@ func (p *people) end() {
 	}
 }
 
-// connect records whether who is connected; p.mu must be held. Whoever left leaves no
-// audio behind, and their devices start anew if they come back.
-func (p *people) connect(who *person, on bool) {
+// connect records whether who is connected and reports whether that is new; p.mu must be held.
+// Whoever left leaves no audio behind, and their devices start anew if they come back.
+func (p *people) connect(who *person, on bool) bool {
 	if who.connected == on {
-		return
+		return false
 	}
 	who.connected = on
 	if !on {
@@ -344,6 +364,7 @@ func (p *people) connect(who *person, on bool) {
 	case p.changed <- struct{}{}:
 	default:
 	}
+	return true
 }
 
 // stats sums the rings' counters since the previous call: everyone's, also of voices

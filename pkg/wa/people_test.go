@@ -642,3 +642,62 @@ func TestMemberCameraMissingIsLogged(t *testing.T) {
 		})
 	}
 }
+
+// Whoever leaves the call loses their picture at once, not when it has stood still for a
+// while; back, it shows again with the next key frame, unless they said that it is off. What
+// the packets said about the orientation is forgotten: they may be back with the other camera.
+func TestMemberLeavesAndIsBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pt := newPeopleTest(t)
+		device := deviceOf(peerLID, 1)
+		with := func(state string) {
+			pt.roster(participant(memberLID, memberPN, "connected", 2), participant(peerLID, peerPN, state, 1))
+		}
+		with("connected")
+		sink, other := &videoSink{}, &videoSink{}
+		people := pt.l.People().Connected()
+		people[0].SendVideoTo(other)
+		people[1].SendVideoTo(sink)
+		frame := func(rtp int) {
+			time.Sleep(time.Second)
+			pt.l.videoFrame(time.Now(), meowcaller.ParticipantVideoFrame{Sender: device.ToNonAD(), Device: device, SSRC: 11,
+				Orientation: rtp, AccessUnit: mainClip(t)[0]})
+		}
+		state := func(raw int) {
+			pt.l.videoState(meowcaller.VideoState{Sender: device, Raw: raw, Orientation: 1})
+		}
+		check := func(what string, turned []int, want ...string) {
+			t.Helper()
+			if got := sink.got(); !slices.Equal(got, want) || !slices.Equal(sink.turned(), turned) {
+				t.Errorf("%s: %v, turned %v; want %v, %v", what, got, sink.turned(), want, turned)
+			}
+			*sink = videoSink{}
+		}
+		state(1)
+		frame(3)
+		check("rear camera", []int{1}, "on", "on", "key frame")
+
+		with("invited")
+		check("left", nil, "off")
+		with("invited")
+		check("the same roster", nil)
+		time.Sleep(time.Second)
+		with("connected")
+		frame(-1)
+		check("back without a word", []int{3}, "on", "key frame")
+
+		state(6)
+		with("invited")
+		with("connected")
+		check("back with the camera off", nil, "off", "off")
+		state(1)
+		with("invited")
+		time.Sleep(2 * noPicture)
+		if n := len((&fixture{logs: &pt.logs}).lines(t, "a camera is on but no picture of it arrives")); n != 0 {
+			t.Errorf("a picture of someone who left is missed")
+		}
+		if got := other.got(); len(got) != 0 {
+			t.Errorf("the other's tile got %v", got)
+		}
+	})
+}
