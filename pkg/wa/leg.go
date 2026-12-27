@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/purpshell/meowcaller"
+	"github.com/purpshell/meowcaller/rtp"
 	"github.com/rs/zerolog"
 	"go.mau.fi/whatsmeow/types"
 
@@ -94,6 +95,7 @@ type control interface {
 	StopVideo() error
 	StartVideo() error
 	RequestPeerKeyframe() error
+	VideoReport() (rtp.RtcpReceptionReport, bool)
 	RequestParticipantKeyframe(ssrc uint32) error
 	VideoWaitsForKeyframe() bool
 	SendVideoWithDuration(accessUnit []byte, duration time.Duration) error
@@ -161,6 +163,7 @@ func newLeg(call control, rx RingConfig, log zerolog.Logger) *Leg {
 		clk:      media.RealClock{},
 		snd:      sender{idle: sendIdle, video: video},
 	}
+	l.cam.report = call.VideoReport
 	l.cam.rx.VideoCall = video
 	l.src = &sourceAdapter{src: &l.tx}
 	l.stanzas.done = l.done

@@ -2,6 +2,8 @@ package wa
 
 import (
 	"bytes"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"runtime"
@@ -149,6 +151,80 @@ func TestLegVideoFrames(t *testing.T) {
 	if len(sink.frames) != 5 { // 1-5
 		t.Errorf("%d frames reached the sink after SendVideoTo(nil)", len(sink.frames))
 	}
+}
+
+// A 1:1 call's picture in the log: each new size with the one before, and every 10 s of
+// frames their rate and what we reported; a pause counts for neither line. A group call's
+// cameras have no such lines.
+func TestLegPictureLines(t *testing.T) {
+	key := mainClip(t)[0]                                                                         // 320x212
+	big, err := hex.DecodeString("00000001" + "674d4015eca0f05360220000030002000003003c1e2c5b2c") // an SPS: 480x320
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := make([]byte, 1250) // at 10 fps 100 kbit/s
+	copy(p, []byte{0, 0, 0, 1, 0x41})
+	for i := 5; i < len(p); i++ {
+		p[i] = 0xff
+	}
+	var logs bytes.Buffer
+	call := &fakeCall{}
+	l, _ := newFakeCallLeg(call, zerolog.New(&logs))
+	at := time.Unix(1000, 0)
+	frame := func(au []byte, after time.Duration) {
+		at = at.Add(after)
+		l.videoFrame(at, meowcaller.ParticipantVideoFrame{AccessUnit: au, Orientation: 0, SSRC: 7})
+	}
+	run := func(n int) {
+		for range n {
+			frame(p, 100*time.Millisecond)
+		}
+	}
+	lines := func() (got []string) {
+		defer logs.Reset()
+		for line := range strings.Lines(logs.String()) {
+			var m struct{ Message string }
+			if err := json.Unmarshal([]byte(line), &m); err != nil {
+				t.Fatal(err)
+			}
+			if m.Message == "whatsapp video size" || m.Message == "whatsapp video received" {
+				got = append(got, strings.TrimSpace(line))
+			}
+		}
+		return got
+	}
+	check := func(when string, want ...string) {
+		t.Helper()
+		if got := lines(); !slices.Equal(got, want) {
+			t.Errorf("%s:\n%s\nwant\n%s", when, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+
+	frame(key, 0)
+	check("first key frame", `{"level":"info","size":"320x212","was":"0x0","message":"whatsapp video size"}`)
+	run(99)
+	frame(key, 0) // the same size again
+	check("before 10 s")
+	call.report = &rtp.RtcpReceptionReport{ReceiveRateBps: 612_345, FractionLost: 64}
+	run(5)
+	if got := lines(); len(got) != 1 || !strings.Contains(got[0], `"reported_kbps":612,"reported_loss":0.25,`) {
+		t.Errorf("after 10 s: %v", got)
+	}
+	call.report = nil
+
+	run(50)
+	frame(big, media.CameraIdle) // the counting starts here
+	check("new size after a pause", `{"level":"info","size":"480x320","was":"320x212","message":"whatsapp video size"}`)
+	run(99)
+	check("9.9 s after the pause")
+	run(1)
+	check("10 s after the pause, no report", `{"level":"info","fps":10,"kbps":100,"message":"whatsapp video received"}`)
+
+	c := newCamera(func(uint32) error { return nil }, zerolog.New(&logs))
+	for i := range 20 {
+		c.frame(at.Add(time.Duration(i)*time.Second), meowcaller.ParticipantVideoFrame{AccessUnit: key})
+	}
+	check("a group call's camera")
 }
 
 // The raw states (D17): 0 and 6 are off, 1, 3, 4 and 11 on, the others say nothing; the

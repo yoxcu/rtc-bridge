@@ -517,8 +517,16 @@ calls (D42). The probes: `docs/m7.md` blocks 0 and 1. Each probe's answer lands 
   S9.
 - **D38 — notices unchanged; counters and log lines only (as D20).** `call over` gains the send counters
   (`tx_video_*`, `mx_camera_*`, `transcode_*`) when the Matrix camera handed frames; `run`'s verdict judges them.
-- **D39 — R2 stays parked (DECIDED, your request).** meowcaller's fix stays stash@{0} in the source clone. Our
-  video reports now go out in every call in which our camera sent a packet.
+- **D39 — in a 1:1 call we report on the contact's video whenever it comes, also while our camera is off (DECIDED, your
+  request, 2026-12-27; replaces "R2 stays parked").** One RTCP report every 1.5 s from the contact's first video packet
+  on: a Sender Report if our camera sent since the last one, else a Receiver Report. It pauses while the contact's
+  camera is off (state 0 or 6). Its WhatsApp extension states the payload bytes received and the receive rate, as native
+  clients do (whatsapp-rust #2402); before, both were zero. meowcaller does all of it.
+  - **Why:** the phone's picture stays at 320x212 and about 10 fps. That the zeros or the missing reports hold it there is
+    a guess; **no live call has shown it yet.**
+  - **What the log shows,** in 1:1 calls only: `whatsapp video size` at the first and each new size (`size`, `was`), and
+    every 10 s of picture `whatsapp video received`: `fps` and `kbps` of the pictures we got, and of our latest report
+    `reported_kbps` and `reported_loss` (0 to 1). The last two are missing while there is no report.
 - **D40 — answering a WhatsApp video call with your camera off: our avatar after `sendIdle` (5 s), not at once.
   Decided (question 8).** So a camera that comes on a moment after the answer shows no off → on flip.
 - **D41 — audio and our video share one reliable, ordered channel: accepted, with `-maxrate` as the one knob.
@@ -914,8 +922,7 @@ only its `<video>` stanzas do.
   - The request for a member's key frame is repeated every 0.3 s until one comes; before, a lost request froze the picture
     until the phone's own. **In 1:1 video calls too:** a loss there now costs a request every 0.3 s while it lasts instead of
     one, and a phone that answers each may send more than one key frame. Kept, as the frozen picture was the same fault.
-  - Receiver reports for the members' cameras while ours is off, in group calls only. In 1:1 calls D39 holds, also once one got
-    a roster: you parked that.
+  - Receiver reports for the members' cameras while ours is off, in group calls; for 1:1 calls see D39.
     That they stop a phone's fall to 5 fps is inferred from the 1:1 measurements in `docs/m6.md`.
   - **A picture that is missing says why, in one throttled line:** `a stream cannot be read` (unknown stream, unknown type or
     a wrong key), `a camera's picture stands still` (packets lost), `a camera is on but no picture of it arrives`, `a person

@@ -1,10 +1,13 @@
 package wa
 
 import (
+	"fmt"
+	"math"
 	"sync"
 	"time"
 
 	"github.com/purpshell/meowcaller"
+	"github.com/purpshell/meowcaller/rtp"
 	"github.com/purpshell/meowcaller/signaling"
 	"github.com/rs/zerolog"
 
@@ -34,16 +37,62 @@ type camera struct {
 	log     zerolog.Logger
 	request func(ssrc uint32) error // asks the sender of ssrc's frames for an IDR
 	out     media.VideoSwitch       // to SendVideoTo's sink
+	// report is what we last told the peer about its video (meowcaller's VideoReport); nil in
+	// a group call, whose cameras get no picture lines.
+	report func() (rtp.RtcpReceptionReport, bool)
 
 	mu   sync.Mutex
 	rx   media.VideoRxStats // since the previous take
 	ssrc uint32             // the last frame's; 0 before the first
 	due  *time.Timer        // expect's; nil before the first
+	pic  picture            // logPicture's
 }
 
 // noPicture is how long a camera that was turned on may show nothing before the log says so:
 // above the wait for a phone's periodic key frame.
 const noPicture = 6 * time.Second
+
+// pictureEvery is how often the log says how a 1:1 call's picture comes in, while it does.
+const pictureEvery = 10 * time.Second
+
+// picture is what those lines are about: the size, and the frames and their bytes after the
+// one at since.
+type picture struct {
+	w, h          int // the last frame's with a size; 0 before the first
+	since         time.Time
+	frames, bytes int
+}
+
+// logPicture logs a new size of a 1:1 call's picture, the first one too (was 0x0), and every
+// pictureEvery how f and the frames before it came in and what we reported about them. gap is
+// the time since the frame before f; after a camera's pause the counting starts again. c.mu
+// must be held.
+func (c *camera) logPicture(f media.VideoFrame, gap time.Duration) {
+	p := &c.pic
+	if w, h, ok := f.Size(); ok && (w != p.w || h != p.h) {
+		c.log.Info().Str("size", fmt.Sprintf("%dx%d", w, h)).Str("was", fmt.Sprintf("%dx%d", p.w, p.h)).
+			Msg("whatsapp video size")
+		p.w, p.h = w, h
+	}
+	if p.since.IsZero() || gap >= media.CameraIdle {
+		p.since, p.frames, p.bytes = f.At, 0, 0
+		return
+	}
+	p.frames++
+	p.bytes += len(f.AU)
+	took := f.At.Sub(p.since)
+	if took < pictureEvery {
+		return
+	}
+	e := c.log.Info().Float64("fps", math.Round(float64(p.frames)/took.Seconds()*10)/10).
+		Int("kbps", int(math.Round(float64(p.bytes)*8/1000/took.Seconds())))
+	if r, ok := c.report(); ok {
+		e.Uint32("reported_kbps", r.ReceiveRateBps/1000).
+			Float64("reported_loss", math.Round(float64(r.FractionLost)/256*1000)/1000)
+	}
+	e.Msg("whatsapp video received")
+	p.since, p.frames, p.bytes = f.At, 0, 0
+}
 
 func newCamera(request func(ssrc uint32) error, log zerolog.Logger) *camera {
 	return &camera{log: log, request: request,
@@ -80,7 +129,7 @@ func (c *camera) take() media.VideoRxStats {
 }
 
 // frame takes one of the camera's access units (owned by us) at now: it counts, logs the
-// start and each change of orientation and passes the frame on. Nothing here blocks.
+// start, each change of orientation and a 1:1 call's picture lines, and passes the frame on. Nothing here blocks.
 func (c *camera) frame(now time.Time, f meowcaller.ParticipantVideoFrame) {
 	vf := media.VideoFrame{AU: f.AccessUnit, RTPTime: f.RTPTimestamp, At: now}
 	c.mu.Lock()
@@ -91,8 +140,12 @@ func (c *camera) frame(now time.Time, f meowcaller.ParticipantVideoFrame) {
 	o := orientation(f.Orientation, s.StanzaOrientation)
 	turned := !first && o != s.Orientation
 	vf.Orientation = o
+	gap := now.Sub(s.Last)
 	s.Count(vf)
 	stanza := s.StanzaOrientation
+	if c.report != nil {
+		c.logPicture(vf, gap)
+	}
 	c.mu.Unlock()
 
 	if first {

@@ -73,15 +73,16 @@ type fakeCall struct {
 	onVoice     func(meowcaller.ParticipantAudioFrame)
 	onState     func(meowcaller.VideoState) // the Leg's OnVideoState
 	sendErr     error
-	video       bool          // IsVideo
-	from        types.JID     // whose state peer and peer4 pass on; empty: nobody's
-	group       bool          // of more than the peer and us (mc's multiParty)
-	acceptErr   error         // AcceptVideo's
-	acceptBlock chan struct{} // non-nil: AcceptVideo waits until it is closed
-	stopBlock   chan struct{} // non-nil: StopVideo waits until it is closed, before it takes the lock
-	enableErr   error         // SetVideoEnabled(true)'s, read under mu
-	startErr    error         // StartVideo's, read under mu
-	keyframeErr error         // RequestPeerKeyframe's
+	video       bool                     // IsVideo
+	from        types.JID                // whose state peer and peer4 pass on; empty: nobody's
+	group       bool                     // of more than the peer and us (mc's multiParty)
+	acceptErr   error                    // AcceptVideo's
+	acceptBlock chan struct{}            // non-nil: AcceptVideo waits until it is closed
+	stopBlock   chan struct{}            // non-nil: StopVideo waits until it is closed, before it takes the lock
+	enableErr   error                    // SetVideoEnabled(true)'s, read under mu
+	startErr    error                    // StartVideo's, read under mu
+	keyframeErr error                    // RequestPeerKeyframe's
+	report      *rtp.RtcpReceptionReport // VideoReport's; nil: none
 	roster      meowcaller.GroupCallState
 	phase       meowcaller.CallPhase
 	ringErr     error         // RingParticipant's
@@ -224,6 +225,13 @@ func (f *fakeCall) StartVideo() error {
 func (f *fakeCall) RequestPeerKeyframe() error {
 	f.record("keyframe")
 	return f.keyframeErr
+}
+
+func (f *fakeCall) VideoReport() (rtp.RtcpReceptionReport, bool) {
+	if f.report == nil {
+		return rtp.RtcpReceptionReport{}, false
+	}
+	return *f.report, true
 }
 
 func (f *fakeCall) RequestParticipantKeyframe(ssrc uint32) error {
