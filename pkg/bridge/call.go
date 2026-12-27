@@ -455,6 +455,7 @@ func (r *callState) over() {
 			Int("tx_video_dropped_before_answer", tx.DroppedBeforeAnswer).Int("tx_video_dropped_off", tx.DroppedOff).
 			Int("tx_video_dropped_gated", tx.DroppedGated).Int("tx_video_dropped_voice", tx.DroppedVoice).
 			Int("tx_video_dropped_wait_idr", tx.DroppedWaitIDR).Int("tx_video_dropped_queue", tx.DroppedQueue).
+			Int("tx_video_dropped_sender", tx.DroppedSender).
 			Int("tx_keyframe_requests", tx.KeyframeRequests).Int64("tx_keyframe_max_ms", tx.MaxKeyframeWait.Milliseconds()).
 			Int("camera_on", tx.CameraOn).Int("camera_off", tx.CameraOff).
 			Int("camera_upgrade_sent", tx.CameraUpgradeSent).Int("camera_upgrade_accepted", tx.CameraUpgradeAccepted).

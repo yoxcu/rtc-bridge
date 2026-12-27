@@ -220,7 +220,7 @@ func TestInboundVideo(t *testing.T) {
 			"lk_camera_subscribed": true, "rotate_frames": 25.0, "rotate_starts": 1.0, "rotate_dropped": 2.0,
 			"tx_video_frames": 20.0, "tx_video_taken": 15.0, "tx_video_errors": 1.0, "tx_video_dropped_before_answer": 1.0,
 			"tx_video_dropped_off": 1.0, "tx_video_dropped_gated": 1.0, "tx_video_dropped_voice": 0.0,
-			"tx_video_dropped_wait_idr": 1.0, "tx_video_dropped_queue": 0.0, "tx_keyframe_requests": 2.0,
+			"tx_video_dropped_wait_idr": 1.0, "tx_video_dropped_queue": 0.0, "tx_video_dropped_sender": 0.0, "tx_keyframe_requests": 2.0,
 			"tx_keyframe_max_ms": 120.0, "camera_on": 1.0, "camera_off": 1.0, "camera_upgrade_sent": 2.0,
 			"camera_upgrade_accepted": 1.0, "camera_upgrade_declined": 1.0, "mx_camera_frames": 22.0,
 			"mx_camera_dropped": 1.0, "mx_plis": 2.0, "mx_camera_switches": 1.0, "mx_camera_size": "640x360",

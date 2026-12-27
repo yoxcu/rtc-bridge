@@ -90,12 +90,11 @@ func (c *outbound) timedOut() {
 	c.end(Missed, fmt.Sprintf("no answer on %s within %s", c.o.Network.Name, c.o.Network.DialTimeout), nil)
 }
 
-// CalleeRejected is an outgoing leg's EndReason when the callee rejected the call
-// (from any of their devices, meowcaller #25); the call then ends as Declined.
+// CalleeRejected is an outgoing leg's EndReason when the callee rejected the call (on any of
+// their devices; one that is busy does not count); the call then ends as Declined.
 const CalleeRejected = "rejected"
 
-// farEnded maps how the far side ended the unanswered call: a reject (from any of the
-// callee's devices, meowcaller #25) is declined, a refused offer failed, anything else
+// farEnded maps how the far side ended the unanswered call: a reject is declined, a refused offer failed, anything else
 // (e.g. the callee's own ring timeout) missed.
 func (c *outbound) farEnded() {
 	reason := c.far.EndReason()

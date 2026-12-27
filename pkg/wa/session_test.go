@@ -571,8 +571,7 @@ func (f *fixture) recordSends(t *testing.T) *sends {
 // m5-plan R1, seen on the test server (2026-11-04): your phone's answer of a call ringing here
 // reaches this companion as an accept from your account's device 0, and nothing else
 // follows. The ringing leg ends as answered elsewhere and nothing at all is sent for the
-// call, then or after (the call is gone in meowcaller too), also when we answered but
-// our <accept> still waited for the caller's <mute_v2> (AE-SF1). A call nobody bridged
+// call, then or after (the call is gone in meowcaller too). A call nobody bridged
 // is dropped in meowcaller the same way (AE-SF2; a group call nobody bridged is gone at
 // once, TestGroupOfferNotBridged). An accept from the caller, from this
 // device, or after our <accept> went out changes nothing.
@@ -586,8 +585,7 @@ func TestAcceptedElsewhere(t *testing.T) {
 		from     types.JID
 		unwired  bool // OnIncomingCall's fn does not bridge the call
 		group    bool // a group call's full offer
-		answer   bool // we answer before the accept
-		muteV2   bool // then the caller's mute_v2: meowcaller sends our accept
+		answer   bool // we answer before the accept: meowcaller sends ours at once
 		ends     bool
 		keptLine bool
 	}{
@@ -596,8 +594,7 @@ func TestAcceptedElsewhere(t *testing.T) {
 		{name: "another companion of yours", from: types.JID{User: ownLID.User, Device: 7, Server: types.HiddenUserServer}, ends: true},
 		{name: "the caller", from: peerDev},
 		{name: "this device", from: ownLID},
-		{name: "your phone after our answer, before our accept", from: ownPhoneLID, answer: true, ends: true},
-		{name: "your phone after our accept", from: ownPhoneLID, answer: true, muteV2: true, keptLine: true},
+		{name: "your phone after our accept", from: ownPhoneLID, answer: true, keptLine: true},
 		{name: "your phone, a call not bridged", from: ownPhoneLID, unwired: true, ends: true},
 		{name: "the caller, a call not bridged", from: peerDev, unwired: true},
 		{name: "your phone, a group call", from: ownPhoneLID, group: true, ends: true},
@@ -635,11 +632,8 @@ func TestAcceptedElsewhere(t *testing.T) {
 				if err := leg.Answer(); err != nil {
 					t.Fatal(err)
 				}
-			}
-			if c.muteV2 {
-				f.receiveRaw(t, stanza("mute_v2", "C1", peerDev, waBinary.Attrs{"mute-state": "0"}))
 				if got := sent.take(); len(got) != 1 || !strings.Contains(got[0], "<accept") {
-					t.Fatalf("sent at the mute_v2 %q, want our accept", got)
+					t.Fatalf("sent at our answer %q, want our accept", got)
 				}
 			}
 			done := func() bool { return leg != nil && isDone(leg) }
@@ -677,7 +671,7 @@ func TestAcceptedElsewhere(t *testing.T) {
 				_ = leg.Reject()
 				leg.Hangup("teardown")
 			}
-			// The caller's first mute_v2 (an Answer's deferred accept), a repeat.
+			// The caller's mute_v2 and your phone's accept again.
 			f.receiveRaw(t, stanza("mute_v2", "C1", peerDev, waBinary.Attrs{"mute-state": "0"}))
 			f.receive(stanza("accept", "C1", c.from, nil))
 			if got := sent.take(); len(got) != 0 {

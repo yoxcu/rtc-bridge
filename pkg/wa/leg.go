@@ -58,7 +58,7 @@ type Leg struct {
 	mu          sync.Mutex
 	localReason string // the reason given to Hangup or Reject, over meowcaller's
 	reason      string
-	answered    bool   // Answer was called: what comes after is no longer another device's
+	answered    bool   // Answer was called and did not fail: what comes after is no longer another device's
 	acceptedBy  string // what closed accepted (AcceptedByAccept, …)
 	onDone      func() // Session.NewLeg's: forget the call once the leg is done
 
@@ -210,8 +210,9 @@ var ErrEnded = errors.New("the WhatsApp call has already ended")
 
 // Answer accepts the (ringing, inbound) call; once it returned nil our camera may be
 // sent (D29's open). A call that ended, or another device answered, is not answered.
-// meowcaller sends our <accept> only at the caller's first <mute_v2> (~0.4 s later); until
-// then another device's answer still ends the call (EndLocally) and ours is never sent.
+// meowcaller sends our <accept> inside it, and from then on the call is ours (EndLocally).
+// If a 1:1 call's could not be sent the call still rings, here and on the other devices, and
+// may be answered again; a group call is over then.
 func (l *Leg) Answer() error {
 	l.endMu.Lock()
 	if l.ended() {
@@ -222,6 +223,11 @@ func (l *Leg) Answer() error {
 	l.answered = true
 	l.mu.Unlock()
 	err := l.call.Answer()
+	if err != nil {
+		l.mu.Lock()
+		l.answered = false
+		l.mu.Unlock()
+	}
 	l.endMu.Unlock()
 	if err != nil {
 		return err
@@ -233,8 +239,7 @@ func (l *Leg) Answer() error {
 // Reject declines the (ringing, inbound) call. Done is closed when it returns, even if
 // sending the reject failed: the call is gone locally either way. Once the call ended
 // (also by a local end that ran meanwhile: see EndReason) it does nothing: meowcaller
-// would send a stray reject for a call it already dropped (mc/engine.go:721-735 builds it
-// from the Call alone).
+// would send a stray reject for a call it already dropped.
 func (l *Leg) Reject() error { return l.end("rejected", l.call.Reject) }
 
 // Ready is closed when the first inbound audio packet has been decoded. For an
@@ -300,7 +305,7 @@ func (l *Leg) OnParticipantAudio(fn func(meowcaller.ParticipantAudioFrame)) {
 }
 
 // EndReason is meowcaller's reason ("hangup", "rejected", the peer's terminate reason
-// such as "timeout", PeerHungUp for a plain terminate, ...) or, for a local Hangup or
+// such as "timeout", PeerHungUp for a plain terminate, "media_lost" when the relay is, ...) or, for a local Hangup or
 // Reject, the reason given to it.
 func (l *Leg) EndReason() string {
 	l.mu.Lock()
@@ -314,8 +319,7 @@ func (l *Leg) Refused() bool { return strings.HasPrefix(l.EndReason(), "server:"
 
 // Hangup ends the call (before an outgoing call is accepted: cancels it) and tells WhatsApp;
 // a group call that others started goes on for them (D76). Done is closed when it returns,
-// even if meowcaller does not report the end (it doesn't for calls whose media already
-// died). Once the call ended it does nothing: meowcaller would send a stray terminate for a
+// even if meowcaller does not report the end. Once the call ended it does nothing: meowcaller would send a stray terminate for a
 // call it already dropped.
 func (l *Leg) Hangup(reason string) {
 	if err := l.end(reason, l.call.Hangup); err != nil {
@@ -354,9 +358,9 @@ func (l *Leg) end(reason string, send func() error) error {
 // another device of our account took it (Session.acceptedElsewhere and groupState, on
 // whatsmeow's event goroutine) or because we stop offering it, and reports whether it did:
 // not once the call ended, nor once meowcaller sent our <accept> (the call is answered
-// here). A terminate or reject from this device could end the call on the phone. meowcaller's EndLocally drops the call there
-// (its media, its state, a pending accept, so no later stanza for it) and fires OnEnd
-// with reason.
+// here). A terminate or reject from this device could end the call on the phone. meowcaller's
+// EndLocally drops the call there (its media, its state, so no later stanza for it) and
+// fires OnEnd with reason.
 func (l *Leg) EndLocally(reason string) bool {
 	l.endMu.Lock()
 	defer l.endMu.Unlock()
@@ -403,12 +407,10 @@ func (l *Leg) finish(reason string) {
 	l.stopIdle()
 	onDone := l.onDone
 	l.mu.Unlock()
-	late := l.rx.dropped()
 	if l.people != nil {
 		l.people.end()
-		late += l.people.dropped()
 	}
-	l.log.Info().Str("reason", reason).Int("late_packets", late).Msg("whatsapp call ended")
+	l.log.Info().Str("reason", reason).Msg("whatsapp call ended")
 	if onDone != nil {
 		onDone()
 	}

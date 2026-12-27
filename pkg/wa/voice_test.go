@@ -6,7 +6,6 @@ import (
 
 	"github.com/purpshell/meowcaller"
 	"github.com/purpshell/meowcaller/mlow"
-	"github.com/rs/zerolog"
 	"go.mau.fi/whatsmeow/types"
 
 	"github.com/yoxcu/rtc-bridge/pkg/media"
@@ -43,15 +42,12 @@ func TestVoiceDelay(t *testing.T) {
 }
 
 // A 1:1 call that others were added to is heard as one: every device, mixed, whoever it
-// belongs to. A repeated packet is heard once, and the call's end counts it.
+// belongs to.
 func TestVoiceOfTwoDevices(t *testing.T) {
-	var logs syncBuffer
-	l, f := newFakeCallLeg(&fakeCall{}, zerolog.New(&logs))
+	l, f := newFakeLeg()
 	l.receive()
 	for seq := range uint16(2) {
-		for range 2 {
-			f.onVoice(meowcaller.ParticipantAudioFrame{Device: memberLID, SequenceNumber: seq, PCM: level60(0.1)})
-		}
+		f.onVoice(meowcaller.ParticipantAudioFrame{Device: memberLID, SequenceNumber: seq, PCM: level60(0.1)})
 		f.onVoice(meowcaller.ParticipantAudioFrame{Device: peerLID, SequenceNumber: seq + 500, PCM: level60(0.2)})
 	}
 	hears(t, "both", l.AudioOut(), 0.3)
@@ -59,9 +55,6 @@ func TestVoiceOfTwoDevices(t *testing.T) {
 		t.Errorf("rx %+v", rx)
 	}
 	l.finish("over")
-	if l := infoLines(t, &logs, "whatsapp call ended"); len(l) != 1 || l[0]["late_packets"] != 2.0 {
-		t.Errorf("end line %v", l)
-	}
 }
 
 // speaker is a group member who says a tone, from the MLow payloads their phone sends to

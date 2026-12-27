@@ -402,6 +402,30 @@ func TestSendPeerKeyframe(t *testing.T) {
 	}
 }
 
+// meowcaller drops our frames while the relay is congested, a P frame and an IDR, and asks for
+// an IDR from inside the send: none of them counts as taken, the Leg hands it nothing but an
+// IDR meanwhile, and the picture starts again with one.
+func TestSendCongestion(t *testing.T) {
+	st := newSendTest(t, true)
+	st.open()
+	st.frames(3)
+	congested := func(on bool) {
+		st.f.mu.Lock()
+		st.f.congested = on
+		st.f.mu.Unlock()
+	}
+	congested(true)
+	st.frames(2) // a P frame, then the IDR it cost
+	congested(false)
+	st.frames(3)
+	if got := st.keys(0); got != "IPPIPP" {
+		t.Errorf("packetized %s, want IPPIPP", got)
+	}
+	if tx := st.tx(); tx.DroppedSender != 2 || tx.IDRs != 2 || tx.KeyframeRequests != 2 || tx.DroppedWaitIDR != 0 {
+		t.Errorf("tx %+v", tx)
+	}
+}
+
 // meowcaller answers the phone's 4 with our 1 by itself (R27): with our camera off the
 // Leg sends 6 again, and nothing is packetized.
 func TestSendPeer4AfterOff(t *testing.T) {

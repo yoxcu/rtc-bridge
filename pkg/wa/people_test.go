@@ -184,6 +184,10 @@ func TestPeopleAccounts(t *testing.T) {
 	if n := len(infoLines(t, &pt.logs, "first audio from a group member")); n != 2 {
 		t.Errorf("%d first-audio lines, want 2", n)
 	}
+	pt.l.finish("over")
+	if l := infoLines(t, &pt.logs, "whatsapp group call audio"); len(l) != 1 || l[0]["people"] != 2.0 {
+		t.Errorf("audio line %v", l)
+	}
 }
 
 // Our own phone in the same call is nobody (Self): not connected, not heard, in no count.
@@ -198,35 +202,6 @@ func TestPeopleSelf(t *testing.T) {
 	hears(t, "our own phone", pt.l.AudioOut(), 0)
 	if rx, _ := pt.l.Stats(); rx.In != 0 {
 		t.Errorf("%d samples of our own phone counted", rx.In)
-	}
-}
-
-// Late and repeated packets are dropped and counted, per device; a wrap of the sequence
-// number is no jump, and a jump far back is a sender that started again.
-func TestPeopleLatePackets(t *testing.T) {
-	pt := newPeopleTest(t)
-	a, b := deviceOf(memberLID, 1), deviceOf(memberLID, 2)
-	for _, seq := range []uint16{65534, 65535, 0, 1} {
-		pt.packet(a, seq, 0.1)
-	}
-	pt.packet(a, 1, 0.9)     // repeated
-	pt.packet(a, 65535, 0.9) // late
-	pt.packet(b, 65535, 0.1) // another device's own numbers
-	if rx, _ := pt.l.Stats(); rx.In != 5*meowcaller.FrameSamples || rx.Peak != 0.1 {
-		t.Errorf("%d samples, peak %v", rx.In, rx.Peak)
-	}
-	again := pt.seq[a] + 1 - seqRestart // 100 before the last one, 1
-	pt.packet(a, again, 0.2)
-	pt.packet(a, again+1, 0.2)
-	if rx, _ := pt.l.Stats(); rx.In != 2*meowcaller.FrameSamples || rx.Peak != 0.2 {
-		t.Errorf("after the restart: %d samples, peak %v", rx.In, rx.Peak)
-	}
-	pt.l.finish("over")
-	if l := infoLines(t, &pt.logs, "whatsapp group call audio"); len(l) != 1 || l[0]["people"] != 1.0 {
-		t.Errorf("audio line %v", l)
-	}
-	if l := infoLines(t, &pt.logs, "whatsapp call ended"); len(l) != 1 || l[0]["late_packets"] != 2.0 {
-		t.Errorf("end line %v", l)
 	}
 }
 

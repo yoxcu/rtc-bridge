@@ -12,9 +12,8 @@ import (
 	"github.com/yoxcu/rtc-bridge/pkg/logid"
 )
 
-// answerGoneWait is how long a failed Answer waits for the far leg to end. For
-// WhatsApp, meowcaller drops the call before it fires OnEnd, and a 1:1 Answer fails
-// only for a call it has dropped.
+// answerGoneWait is how long a failed Answer waits for the far leg to end: it usually fails
+// because the call is over, and the leg may learn that a moment later.
 const answerGoneWait = time.Second
 
 // AnsweredElsewhere is an incoming leg's EndReason when another device of our
@@ -40,8 +39,9 @@ const (
 type InboundLeg interface {
 	FarLeg
 	// Answer returns nil only once nothing but another device's answer can stop our
-	// accept from going out; an error means the call is over, and Done then closes
-	// within answerGoneWait (1 s).
+	// accept from going out. An error means that we did not answer: the call is over, and
+	// Done closes within answerGoneWait (1 s), or it rings on without us, as after a ring that
+	// timed out.
 	Answer() error
 	// Reject returns once the end is decided; EndReason then holds.
 	Reject() error

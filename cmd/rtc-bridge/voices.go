@@ -40,7 +40,6 @@ type person struct {
 	devices     int
 	packets     int
 	samples     int
-	late        int // late or repeated packets: in no other count and not in the WAV
 	first, last time.Time
 	gap         time.Duration // the longest between two packets
 	stall       time.Duration // the most a packet came later than its RTP timestamp said
@@ -93,9 +92,6 @@ func (v *voices) packet(now time.Time, f meowcaller.ParticipantAudioFrame) {
 		d = &personDevice{person: v.person(f.Sender)}
 		d.devices++
 		v.devices[f.Device] = d
-	} else if wa.LatePacket(d.seq, f.SequenceNumber) {
-		d.late++
-		return
 	} else if int16(f.SequenceNumber-d.seq) > 0 {
 		d.stall = max(d.stall, now.Sub(d.at)-media.Duration(int(int32(f.RTPTimestamp-d.ts))))
 	}
@@ -163,10 +159,10 @@ func (v *voices) close(r wa.Roster) probe.Verdict {
 			}
 		}
 		out = append(out, probe.Check{Info: true, Name: fmt.Sprintf("person %d", i+1), What: fmt.Sprintf(
-			"%s: %d packets, %.1f s of audio from +%.1f s to +%.1f s, peak %.1f dBFS; longest gap %.2f s, longest stall %.2f s, "+
-				"late or repeated %d; devices %d; %s",
+			"%s: %d packets, %.1f s of audio from +%.1f s to +%.1f s, peak %.1f dBFS; longest gap %.2f s, longest stall %.2f s; "+
+				"devices %d; %s",
 			p.name, p.packets, media.Duration(p.samples).Seconds(), p.first.Sub(v.start).Seconds(), p.last.Sub(v.start).Seconds(),
-			probe.DBFS(p.peak), p.gap.Seconds(), p.stall.Seconds(), p.late, p.devices, p.path)})
+			probe.DBFS(p.peak), p.gap.Seconds(), p.stall.Seconds(), p.devices, p.path)})
 	}
 	return out
 }

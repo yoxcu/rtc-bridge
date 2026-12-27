@@ -258,6 +258,7 @@ type VideoTxStats struct {
 	DroppedVoice        int // in a voice call
 	DroppedWaitIDR      int // while the far side waits for an IDR
 	DroppedQueue        int // the queue was full
+	DroppedSender       int // handed, and dropped by the far side's sender: a congested connection, a pause, our camera just off
 	IDRs                int // of Taken
 	KeyframeRequests    int // the far side's, passed on to the source
 	OwnRequests         int // the target's own, to the source: after a turn-on, while it waits for an IDR
@@ -281,6 +282,7 @@ func (s *VideoTxStats) Add(b VideoTxStats) {
 	s.DroppedVoice += b.DroppedVoice
 	s.DroppedWaitIDR += b.DroppedWaitIDR
 	s.DroppedQueue += b.DroppedQueue
+	s.DroppedSender += b.DroppedSender
 	s.IDRs += b.IDRs
 	s.KeyframeRequests += b.KeyframeRequests
 	s.OwnRequests += b.OwnRequests

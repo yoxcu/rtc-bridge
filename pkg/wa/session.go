@@ -28,6 +28,8 @@ import (
 
 // MaxOfferAge is how old an offer may be and still be answered. whatsmeow replays
 // offers that arrived while we were offline; those calls are long over (design §0).
+// meowcaller drops an offer that the server says it queued for 30 s; that the server always
+// says so is not proven, so the offer's own time counts here.
 const MaxOfferAge = 45 * time.Second
 
 // labelTimeout bounds Label's store lookups.
@@ -168,8 +170,7 @@ func (s *Session) preHandle(evt any) {
 		s.callLine(ctx, s.log.WithLevel(s.signalling), e.BasicCallMeta, e.Data, false).
 			Msg("whatsapp call accepted by a device")
 		s.acceptedElsewhere(e.CallID, e.From)
-	// Diagnostics only: meowcaller logs a reject without its reason, and ends the call
-	// on a reject or terminate from any of the peer's devices (meowcaller #25, #39).
+	// Diagnostics only: also for a call that meowcaller does not know, or no longer.
 	case *events.CallReject:
 		s.callLine(ctx, s.log.Info(), e.BasicCallMeta, e.Data, false).Str("reason", nodeAttr(e.Data, "reason")).
 			Msg("whatsapp call rejected by a peer device")
@@ -360,21 +361,20 @@ func groupOf(m types.BasicCallMeta, data *waBinary.Node) types.JID {
 // is another device of our own account (m5-plan R1). Seen on the test server (2026-11-04): your
 // phone's answer of a call ringing here reaches this companion as that accept only, from
 // <your LID>@lid (device 0); no terminate and no ended-shaped offer follow, and meowcaller
-// ignores accepts of incoming calls (mc/engine.go:859-862), so the call would ring on in
+// ignores accepts of incoming calls, so the call would ring on in
 // Matrix, a later join would answer a call long over, and meowcaller's state for it (a
 // media session it may have started while ringing, its relaylatency answers) would stay.
 //
 // A bridged call ends as bridge.AnsweredElsewhere (Leg.EndLocally); a call nobody
-// bridged (no portal, calls off, busy, stale, ...) only has its meowcaller state dropped. Nothing is sent to WhatsApp (meowcaller's Call.EndLocally): a terminate
-// or reject from this device could end the call on the phone. Until our own <accept> went
-// out, which meowcaller defers from Answer to the caller's first <mute_v2> (mc/engine.go
-// :666-717), the call is not ours and still ends; after it the call is answered here and
-// kept (an Info line says so). An accept from the caller, or from this device, changes
-// nothing.
+// bridged (no portal, calls off, busy, stale, ...) only has its meowcaller state dropped.
+// Nothing is sent to WhatsApp (meowcaller's Call.EndLocally): a terminate or reject from this
+// device could end the call on the phone. Once Answer sent our own <accept> the call is
+// answered here and kept (an Info line says so). An accept from the caller, or from this
+// device, changes nothing.
 //
-// An own device's reject is left to meowcaller, which ends the call as "rejected" on a
-// reject from any device (mc/engine.go:962-975): a decline on your phone was never
-// observed, and a companion's auto-reject (meowcaller #25) would look the same.
+// An own device's reject is left to meowcaller: a group call that rings here ends, a 1:1
+// call at the terminate that its caller then sends, as a companion's automatic reject
+// (meowcaller #25) looks like your decline.
 func (s *Session) acceptedElsewhere(callID string, from types.JID) {
 	if !s.ownOtherDevice(from) {
 		return

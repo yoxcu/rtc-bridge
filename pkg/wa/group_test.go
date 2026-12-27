@@ -169,7 +169,7 @@ func TestMeowcallerNamesByLogJID(t *testing.T) {
 	f.receive(f.offer(t, "C1", time.Now(), nil))
 	f.receive(stanza("reject", "C1", types.NewADJID(memberPN.User, 0, 2), nil)) // from a phone-number device
 	want := "pn-" + logid.Hash(memberPN.User) + ":2@s.whatsapp.net"
-	if !hasLine(f.lines(t, "peer rejected call"), zerolog.InfoLevel, map[string]string{"from": want}) {
+	if !hasLine(f.lines(t, "reject received"), zerolog.InfoLevel, map[string]string{"from": want}) {
 		t.Errorf("meowcaller's reject line without %s in:\n%s", want, f.logs)
 	}
 	_, err := f.sess.Dial(context.Background(), memberPN, false, zerolog.Nop()) // no LID known: usync, offline

@@ -171,9 +171,7 @@ func (p *people) packet(f meowcaller.ParticipantAudioFrame) {
 	if who.self {
 		return
 	}
-	if !who.voice.packet(f) {
-		return
-	}
+	who.voice.packet(f)
 	if !who.heard {
 		who.heard = true
 		p.heard++
@@ -330,17 +328,6 @@ func (p *people) end() {
 	if p.heard > 0 {
 		p.log.Info().Int("people", p.heard).Msg("whatsapp group call audio")
 	}
-}
-
-// dropped is how many of everyone's packets came late or repeated.
-func (p *people) dropped() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	late := 0
-	for _, who := range p.list {
-		late += who.voice.dropped()
-	}
-	return late
 }
 
 // connect records whether who is connected; p.mu must be held. Whoever left leaves no

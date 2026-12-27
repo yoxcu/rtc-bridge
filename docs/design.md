@@ -32,9 +32,9 @@ where they say so. "You" is the bridge's operator. References to `m6-plan`, `sg3
 | Component | Pin | Note |
 |---|---|---|
 | Go | toolchain go1.27.2, `go 1.26.8` directive | floor set by server-sdk-go |
-| meowcaller | upstream `c48c3e2` plus our commits: the branch `rtc-bridge` of github.com/yoxcu/meowcaller | used via `replace` in `go.mod`; built on `go.mau.fi/whatsmeow` instead of hypermeow (D1) |
-| whatsmeow | `go.mau.fi/whatsmeow v0.0.0-20261026125351-1fbae988179a` (M5: mautrix-whatsapp's pin) | same API surface meowcaller uses; its `store/sqlstore` + `mattn/go-sqlite3` for our own session DB |
-| mautrix | `maunium.net/go/mautrix v0.32.1-0.20261028161347-0907c3c7611e` (M5: mautrix-whatsapp's pin) | lifts `go.mau.fi/util` to v0.11.0 |
+| meowcaller | upstream `59cb690` plus our commits: the branch `rtc-bridge` of github.com/yoxcu/meowcaller | used via `replace` in `go.mod`; built on `go.mau.fi/whatsmeow` instead of hypermeow (D1) |
+| whatsmeow | `go.mau.fi/whatsmeow v0.0.0-20261216173742-6986d8707c02` (M5: mautrix-whatsapp's pin) | same API surface meowcaller uses; its `store/sqlstore` + `mattn/go-sqlite3` for our own session DB |
+| mautrix | `maunium.net/go/mautrix v0.34.0` (M5: mautrix-whatsapp's pin) | with `go.mau.fi/util` v0.12.0; encodes with `encoding/json/v2`: Go 1.27, or 1.26 with `GOEXPERIMENT=jsonv2` |
 | LiveKit SDK | `github.com/livekit/server-sdk-go/v2 v2.19.0` | lifts pion dtls 3.1.8 / sctp 1.11.1 / datachannel 1.6.2 under meowcaller: signatures checked compatible, behaviour only testable live (M1 runs with the lifted versions on purpose, see §6) |
 | Opus | `gopkg.in/hraban/opus.v2 v2.0.0-20230925203106-0188a62cb302`, build tag `nolibopusfile` | same module path LiveKit's media-sdk uses → one cgo copy; needs `libopus-dev` + `pkg-config` |
 | jitter buffer | none: own `pkg/media/reorder.go` (M2) | `media-sdk/jitter` rejected: it delivers duplicates twice, wraps its loss counter and reports only cumulative loss (docs/research/m2-verify.md media §3) |
@@ -254,7 +254,8 @@ because Element X starts non-DM calls with video intent. Media from both clients
 own LiveKit, and LiveKit room names matched base64(sha256(JSON([room_id,"m.call#ROOM"]))).
 State key without leading `_` only for room versions `org.matrix.msc3757*`/`msc3779*`. The bot takes
 `livekit_service_url` from the same `/rtc/transports` response the clients use (byte-exact string
-comparison in EC 0.28).
+comparison in EC 0.28). Our contents are maps, whose keys mautrix sends in random order: tests compare content, not
+text.
 
 ### 4.2 Lifecycle and timers
 1. schedule delayed leave (**corrected in M2**, see docs/research/m2-verify.md matrix §1-2): only the query form
@@ -521,7 +522,7 @@ calls (D42). The probes: `docs/m7.md` blocks 0 and 1. Each probe's answer lands 
   Decided (question 8).** So a camera that comes on a moment after the answer shows no off → on flip.
 - **D41 — audio and our video share one reliable, ordered channel: accepted, with `-maxrate` as the one knob.
   Decided (question 9).** Block 1b: audio and our video 100 % over 3 minutes, no send underruns, the beeps in
-  rhythm.
+  rhythm. *Since D86* the channel is unordered and without retransmission, and a congested one drops whole pictures.
 - **D42 — `!wa call`: a voice call from Element Web. Decided (your answer to question 2).** You send `!wa
   call` in a portal. The contact's ghost joins the portal's call and rings you with a voice ring; your answer dials
   the contact as a WhatsApp voice call, with the ringback until the accept. It is M4's `!call` without a number,
@@ -703,6 +704,8 @@ work say D74 where D75 is meant).
       ends it. A websocket that reconnects while media flows changes nothing, and nobody muted becomes lost by it.
     - Without the pause (the option off, or Signal) all of this changes only `Outcome.Lost`: the end notice, and the
       refusal of a rejoin below.
+  - **A relay lost meanwhile ends the call** (`media_lost`, D86): it is our path to WhatsApp, and there is nothing left to
+    come back to. The pause itself loses no relay.
   - **The silence watchdog rests during a hold or a pause** and starts anew afterwards: the phone may stop sending
     meanwhile.
   - **Cameras (D73, D74) need no rule of their own.** The people stay in the call, so each keeps their place, turn and tile;
@@ -832,8 +835,8 @@ live.**
   the next one's timestamp, and our ring then held it again: about 130 ms together at regular packets, about 70 ms with
   the ring alone (simulated with the real code). Now every call takes the packets from `OnParticipantAudio`, as group calls
   did already: one `voice` (`pkg/wa/voice.go`) per person, and one for a whole 1:1 call, also one that others were added
-  to. The ring covers as much jitter as before, late and repeated packets are dropped (counted
-  as `late_packets` when the call ends), and meowcaller's playout and mixer have no sink. `TestVoiceDelay` pins the wait.
+  to. The ring covers as much jitter as before, late and repeated packets never reach it (meowcaller drops them, D86), and
+  meowcaller's playout and mixer have no sink. `TestVoiceDelay` pins the wait.
   - **What stays:** the ring's 70 ms (jitter), and WhatsApp's 60 ms packets. Towards WhatsApp there was one ring only.
 
 **Two people in a group call we start, 2026-12-26.**
@@ -917,15 +920,26 @@ only its `<video>` stanzas do.
     a wrong key), `a camera's picture stands still` (packets lost), `a camera is on but no picture of it arrives`, `a person
     sends the cameras of two devices`, and for ours `our camera does not reach WhatsApp`.
 - **Left out of group video, in the order to look at them** if a live call shows the need:
-  - A hold for reordered packets (upstream 31caf47): any packet out of order still costs the picture until a key frame. An
-    unfinished draft is on the clone's branch `rtc-bridge-video-draft`.
   - The rollover counter of a stream older than 65,536 packets when we first see it (video about 18 min, audio about 65 min):
     nothing of it decrypts. Trying the next counters would fix it.
   - A second video stream per camera (WhatsApp's simulcast), if `a stream cannot be read` names one.
-  - Congestion: an unordered relay channel that drops whole pictures (upstream 0680411, 84b78b6), only with the hold.
   - Repair from FEC packets; WhatsApp Web's form of a group report (whatsapp-rust #2402); orientation in a 0xBEDE header; padding in video
     packets; a log line for refused audio inside video packets.
   - Our camera waits for the first member's audio, so it starts late if everyone who joined is muted.
+- **D86 — what upstream meowcaller does since 59cb690, we no longer do ourselves.** Not seen live.
+  - **Our accept goes out in `Answer`,** not at the caller's first `mute_v2`. From then on another device's answer ends
+    nothing here. If a 1:1 accept cannot be sent, the call rings on elsewhere and the bridge says that it failed.
+  - **Late and repeated audio** is dropped by the library alone, per stream; the counter `late_packets` is gone.
+  - **Received video waits 100 ms for a packet out of order,** in the library; before, each cost the picture until a key frame.
+  - **On a congested relay our pictures are dropped whole** until a key frame, which our encoder is asked for at once
+    (`tx_video_dropped_sender`, which counts a pause's too).
+  - **The end:** a lost relay ends every call as `media_lost`, 1:1 ones too. A device that is busy no longer ends a call
+    we placed. A decline on your phone ends a ringing 1:1 call when the caller's terminate comes.
+  - **Muting:** the library tells the contact once that we are not muted; we never mute.
+  - **Kept, though the library has something like it:** our 45 s limit for old offers, by the offer's own time, because
+    the library goes by a queue time whose meaning is an assumption; and `admit` instead of the library's offer gate,
+    because whether a call is bridged is decided after the offer (calls off, busy), so a group call that is not has to
+    be dropped afterwards anyway.
 
 **SG5 (1:1 Signal calls inside a mautrix-signal fork), step 1 of 3: the neutral hub, 2026-12-25. Built on `sg5`; the
 Signal fork itself is step 2, below.** Numbers SD… are the Signal plans' (`docs/research/sg*-plan.md`).

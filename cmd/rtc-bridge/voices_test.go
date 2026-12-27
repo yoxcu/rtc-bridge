@@ -63,8 +63,8 @@ func device(user types.JID, n uint16) types.JID {
 
 // The table: one line per person in the order heard, a device named by phone number and a
 // second device of the same account under one person; the peak tells a silent member; a
-// mute, which the RTP clock runs through, is a gap but no stall; late and repeated packets
-// are counted apart, a sequence number that wraps or starts again is neither.
+// mute, which the RTP clock runs through, is a gap but no stall, and nor is a sequence number
+// that wraps or starts again.
 func TestVoicesTable(t *testing.T) {
 	v := newVoiceTest(t)
 	for i := range 10 { // sent every 60 ms; the seventh is 200 ms late, the sequence wraps
@@ -74,8 +74,6 @@ func TestVoicesTable(t *testing.T) {
 		}
 		v.say(device(watchLID, 3), 65530+i, ms, 0.5)
 	}
-	v.say(device(watchLID, 3), 65530+8, 810, 1) // repeated
-	v.say(device(watchLID, 3), 65530+2, 820, 1) // late
 	// Muted for 40 packets: 2.4 s of the sender's clock.
 	v.say(device(watchLID, 3), 65530+50, 3260, 0.5)
 	// The same account answers on another device, named by its number.
@@ -89,9 +87,9 @@ func TestVoicesTable(t *testing.T) {
 	v.line(t, "people heard", "2, on 3 devices; members' devices connected at most 2")
 	base := strings.TrimSuffix(v.record, ".wav")
 	v.line(t, "person 1", watchLID.String()+": 14 packets, 0.8 s of audio from +0.1 s to +3.4 s, peak -6.0 dBFS; "+
-		"longest gap 2.46 s, longest stall 0.20 s, late or repeated 2; devices 2; "+base+"-p1.wav")
+		"longest gap 2.46 s, longest stall 0.20 s; devices 2; "+base+"-p1.wav")
 	v.line(t, "person 2", otherLID.String()+": 2 packets, 0.1 s of audio from +1.0 s to +1.1 s, peak -99.0 dBFS; "+
-		"longest gap 0.06 s, longest stall 0.00 s, late or repeated 0; devices 1; "+base+"-p2.wav")
+		"longest gap 0.06 s, longest stall 0.00 s; devices 1; "+base+"-p2.wav")
 	// The call over, a last packet changes nothing.
 	v.say(device(otherLID, 0), 3, 4000, 1)
 	if c := find(v.close(wa.Roster{}), "person 2"); !strings.Contains(c.What, ": 2 packets") {
@@ -100,14 +98,13 @@ func TestVoicesTable(t *testing.T) {
 }
 
 // Each WAV holds one person's voice alone, on the call's time axis: silence before a late
-// joiner and through a mute, no late or repeated packet.
+// joiner and through a mute.
 func TestVoicesWAV(t *testing.T) {
 	v := newVoiceTest(t)
 	a, b := device(watchLID, 0), device(otherLID, 0)
 	for i := range 20 {
 		v.say(a, i, 60*(i+1), 0.5)
 	}
-	v.say(a, 3, 1210, 1)      // late
 	v.say(a, 50, 60*51, 0.5)  // after a mute
 	v.say(b, 1000, 60*30, -1) // joins at 1.74 s
 	v.close(wa.Roster{})

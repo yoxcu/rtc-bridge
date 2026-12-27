@@ -133,8 +133,7 @@ func (s *runStats) verdict(out bridge.Outcome, peer string, started time.Time, k
 
 // waRang says how long a dialled call rang on WhatsApp: until the accept, or until
 // the end. A quick reject is no human: a linked WhatsApp Web/Desktop rejects ~0.5 s
-// after the offer (meowcaller #25), and a phone busy with a call may too. wa-test -dial
-// uses it too, with the reason as RunOutbound reports it.
+// after the offer (meowcaller #25). wa-test -dial uses it too, with the reason as RunOutbound reports it.
 func waRang(out bridge.Outcome) probe.Check {
 	c := probe.Check{Info: true, Name: "WhatsApp rang"}
 	if !out.Answered.IsZero() {
@@ -145,7 +144,7 @@ func waRang(out bridge.Outcome) probe.Check {
 	c.What = fmt.Sprintf("%.1f s until the end", d.Seconds())
 	if out.Reason == "whatsapp: "+bridge.CalleeRejected && d < quickReject {
 		c.What += "; a reject this quick is a device, not a person: a linked WhatsApp Web/Desktop " +
-			"(meowcaller #25) or the phone busy with a call (docs/m4.md)"
+			"(meowcaller #25; docs/m4.md)"
 	}
 	return c
 }

@@ -14,8 +14,9 @@ import (
 // state into VideoIn's sink. The Leg alone decides what WhatsApp is told about our camera
 // and which frames meowcaller gets: it drops what meowcaller would drop (before the
 // answer, our camera off, our camera-on or our switch to video still on its way, waiting
-// for an IDR), so a handed frame is a packetized one, but for the frames still queued
-// when an off or the phone's PLI overtakes them (sendEvent). meowcaller's own camera-on
+// for an IDR), so a handed frame is a packetized one, but for the frames that a pause or a
+// congested relay costs and those still queued when an off or such a loss overtakes them
+// (handed). meowcaller's own camera-on
 // (it answers any phone 4 with our 1) is corrected, never trusted (M4). In a voice call
 // our camera asks the phone to switch to video (our 11, D31); the phone answers it by
 // itself with its 4 (docs/m7.md block 1d), and from then on the call is video for us.
@@ -323,12 +324,17 @@ func (s *sender) stuck(now time.Time, why string) bool {
 }
 
 // handed is meowcaller's answer to a handed frame; it reports whether to log the error
-// (once per call).
-func (s *sender) handed(key bool, err error) (logErr bool) {
-	if err != nil {
+// (once per call). waits: meowcaller waits for an IDR after it, so it dropped the frame: one
+// that goes out is an IDR or needs none.
+func (s *sender) handed(key bool, err error, waits bool) (logErr bool) {
+	switch {
+	case err != nil:
 		s.st.Errors++
 		logErr, s.errLogged = !s.errLogged, true
 		return logErr
+	case waits:
+		s.st.DroppedSender++
+		return false
 	}
 	s.st.Taken++
 	if key {
@@ -442,7 +448,7 @@ func (s *sender) accepted(now time.Time) step {
 }
 
 // acceptFailed is our AcceptVideo of the phone's switch, failed (the phone cancelled it
-// first and meowcaller dropped it, mc/engine.go:271-275, or the stanza failed): the next
+// first and meowcaller dropped it, or the stanza failed): the next
 // frame decides again.
 func (s *sender) acceptFailed() step {
 	s.peerUpgrade = false
@@ -464,7 +470,7 @@ func (s *sender) peerState(now time.Time, raw int) step {
 			return s.upgraded(now, raw)
 		}
 	case signaling.VideoStateUpgradeReject, signaling.VideoStateUpgradeCancel:
-		s.peerUpgrade = false // meowcaller drops the phone's own switch too (mc/engine.go:1183-1184)
+		s.peerUpgrade = false // meowcaller drops the phone's own switch too
 		if s.asked {
 			s.announced, s.asked, s.noUpgrade = announcedOff, false, true
 			s.st.CameraUpgradeDeclined++
@@ -561,11 +567,13 @@ func (l *Leg) writeVideo(now time.Time, f media.VideoFrame) {
 	})
 }
 
-// hand gives one frame to meowcaller, on the writer goroutine.
+// hand gives one frame to meowcaller, on the writer goroutine. meowcaller may call
+// peerKeyframe inside it (it dropped the frame, as the relay is congested), so without smu.
 func (l *Leg) hand(au []byte, key bool, d time.Duration) {
 	err := l.call.SendVideoWithDuration(au, d)
+	waits := l.call.VideoWaitsForKeyframe()
 	l.smu.Lock()
-	logErr := l.snd.handed(key, err)
+	logErr := l.snd.handed(key, err, waits)
 	l.smu.Unlock()
 	if logErr { // a frame rate of them otherwise; the count is in VideoTxStats
 		l.log.Warn().Err(err).Msg("sending our video frame failed")
@@ -588,8 +596,8 @@ func (l *Leg) idleFired() {
 // sendEvent runs one sender event under smu and does what it asks. The timer and the
 // queues are handled under the lock too, so each queue keeps the order of the
 // decisions; the request comes after it. The two queues drain apart: an off can overtake
-// frames queued before it (at most sendQueue, when the writer stalls), as the phone's
-// PLI can; meowcaller drops those silently and they count as taken (m7-plan §5). Once
+// frames queued before it (at most sendQueue, when the writer stalls), as a loss of ours
+// can; meowcaller drops those (DroppedSender). Once
 // the call is done the timer is not armed again (finish stops it).
 func (l *Leg) sendEvent(ev func(s *sender) step) {
 	l.smu.Lock()

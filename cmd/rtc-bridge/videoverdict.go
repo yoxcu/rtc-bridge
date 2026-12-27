@@ -219,12 +219,12 @@ const takenName = "outbound video taken by meowcaller"
 
 // takenCheck judges how much of the video written to a WhatsApp leg (tx) meowcaller took.
 // Frames that could go out: the leg handed them, or dropped them only because WhatsApp
-// waited for an IDR or its queue was full (m7-plan §5). Its other drops are the call's
+// waited for an IDR or its queue was full, or meowcaller dropped them (m7-plan §5). Its other drops are the call's
 // state: before the answer, our camera off or turning on, a voice call; a voice call
 // in which none could go out is no failure: one that takes no video (D21's voice), or
 // whose switch to video the contact declined (m7-plan D31).
 func takenCheck(tx media.VideoTxStats) probe.Check {
-	could := tx.Taken + tx.Errors + tx.DroppedWaitIDR + tx.DroppedQueue
+	could := tx.Taken + tx.Errors + tx.DroppedWaitIDR + tx.DroppedQueue + tx.DroppedSender
 	switch {
 	case could == 0 && (tx.DroppedVoice > 0 || tx.CameraUpgradeDeclined > 0):
 		return probe.Check{Info: true, Name: takenName,
@@ -255,7 +255,8 @@ func txDrops(tx media.VideoTxStats) string {
 	}{
 		{tx.DroppedBeforeAnswer, "before the answer"}, {tx.DroppedOff, "our camera off"},
 		{tx.DroppedGated, "our camera turning on"}, {tx.DroppedVoice, "in a voice call"},
-		{tx.DroppedWaitIDR, "waiting for an IDR"}, {tx.DroppedQueue, "queue full"}, {tx.Errors, "refused by meowcaller"},
+		{tx.DroppedWaitIDR, "waiting for an IDR"}, {tx.DroppedQueue, "queue full"},
+		{tx.DroppedSender, "by meowcaller (congestion, a pause)"}, {tx.Errors, "refused by meowcaller"},
 	} {
 		if d.n > 0 {
 			s = append(s, fmt.Sprintf("%d %s", d.n, d.what))
