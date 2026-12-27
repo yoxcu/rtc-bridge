@@ -1,0 +1,7 @@
+# proto-message: rtp_data.Message
+# The bitrate the receiver wants during the call.
+receiverStatus {
+  id: 10320662796448478985
+  max_bitrate_bps: 1000000
+}
+seqnum: 3

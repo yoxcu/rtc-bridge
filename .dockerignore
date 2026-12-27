@@ -1,0 +1,11 @@
+# Keep the build context small and free of secrets and test data.
+docs/
+deploy/
+**/*.db
+**/*.db-*
+**/*.wav
+**/rx-*.h264
+**/*.log
+.env
+matrix-session*.json
+/rtc-bridge

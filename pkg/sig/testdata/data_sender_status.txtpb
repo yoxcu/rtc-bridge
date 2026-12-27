@@ -1,0 +1,10 @@
+# proto-message: rtp_data.Message
+# An audio call's sender status: all three bools present, two of them false.
+accepted { id: 10320662796448478985 }
+senderStatus {
+  id: 10320662796448478985
+  video_enabled: false
+  sharing_screen: false
+  audio_enabled: true
+}
+seqnum: 2

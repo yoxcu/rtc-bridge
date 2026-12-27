@@ -1,0 +1,4 @@
+# proto-message: rtp_data.Message
+# The callee's accept, the first change: seqnum 1. id: call id 0x8f3a5c21d4e6b709.
+accepted { id: 10320662796448478985 }
+seqnum: 1

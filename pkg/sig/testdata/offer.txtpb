@@ -1,0 +1,17 @@
+# proto-message: signaling.Offer
+# A video offer as a phone sends it: every V4 field, several codecs per list, the
+# H264 types (unknown to pkg/sig, kept for logs) once by name and once by number.
+# public_key: RFC 7748 §6.1's Alice public key (32 bytes, X25519).
+v4 {
+  public_key: "\x85\x20\xf0\x09\x89\x30\xa7\x54\x74\x8b\x7d\xdc\xb4\x3e\xf7\x5a\x0d\xbf\x3a\x0d\x26\x38\x1a\xf4\xeb\xa4\xa9\x8e\xaa\x9b\x4e\x6a"
+  ice_ufrag: "Nq2v"
+  ice_pwd: "k8Fz0wQb3rLm/Tx9YpVd+e1H"
+  receive_video_codecs { type: VP9 }
+  receive_video_codecs { type: VP8 }
+  max_bitrate_bps: 2000000
+  encode_only_video_codecs { type: VP8 }
+  decode_only_video_codecs { type: VP9 }
+  decode_only_video_codecs { type: VP8 }
+  decode_only_video_codecs { type: H264_CONSTRAINED_HIGH }
+  decode_only_video_codecs { type: 40 }
+}

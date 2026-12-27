@@ -1,0 +1,7 @@
+# proto-message: rtp_data.Message
+# audio_enabled present and false (muted), video and screen absent; no seqnum, which
+# makes RingRTC ignore the status (rr/core/connection.rs:2026).
+senderStatus {
+  id: 10320662796448478985
+  audio_enabled: false
+}

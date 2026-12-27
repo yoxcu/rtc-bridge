@@ -1,0 +1,9 @@
+# proto-message: rtp_data.Message
+# The type by number (4 = HANGUP_NEED_PERMISSION) and deviceId present as 0. protoc
+# rejects numbers outside a proto2 enum, so unknown values cannot be goldens.
+hangup {
+  id: 10320662796448478985
+  type: 4
+  deviceId: 0
+}
+seqnum: 9

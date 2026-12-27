@@ -1,0 +1,63 @@
+# homeserver.yaml additions for MatrixRTC (Element Call / Element X calls via LiveKit).
+# MERGE into existing top-level keys (experimental_features, listeners, rc_*) - do not append
+# duplicate keys. Verified against Synapse 1.163/1.164 source; minimum Synapse 1.140.
+# Synapse merges multiple config files (conf.d/, repeated --config-path) only at the TOP level: a later file
+# replaces the whole key (synapse/config/_base.py:997), and a key duplicated inside one file silently wins.
+# Do NOT drop this file into conf.d/ if your config already defines any of experimental_features, rc_message,
+# rc_delayed_event_mgmt, matrix_rtc or max_event_delay_duration; merge those mappings by hand instead.
+# Check: grep -nE '^(experimental_features|rc_message|rc_delayed_event_mgmt|matrix_rtc|max_event_delay_duration):' homeserver.yaml conf.d/*.yaml
+
+# --- 1. Transport discovery: GET /_matrix/client/unstable/org.matrix.msc4143/rtc/transports -------
+# Element X / Element Web / Element Call all ask this endpoint first; .well-known is only a fallback.
+# NEVER enable msc4143 with an empty list or a url-only entry: Element X then fails discovery
+# entirely instead of falling back. livekit_service_url must match .well-known byte for byte.
+# Synapse >= 1.164 docs call livekit_service_url "deprecated" and show `url: wss://...`. Keep livekit_service_url
+# anyway: Element X (ruma LiveKitRtcTransport) and Element Call 0.26.x require it. Do not add `url`: EC 0.26.x ignores it
+# and it is only meaningful when lk-jwt-service runs as an appservice (MSC4195), which M0 does not do.
+matrix_rtc:
+  transports:
+    - type: livekit
+      livekit_service_url: https://@RTC_HOST@/livekit/jwt
+
+experimental_features:
+  msc4143_enabled: true      # serves the transports endpoint (and advertises org.matrix.msc4143 from 1.156)
+  msc4075_enabled: true      # >= 1.163: push rules that make org.matrix.msc4075.rtc.notification ring
+  msc4222_enabled: true      # < 1.164: lets Element Web's legacy /sync use state_after (EC-recommended for correct
+                             # call-member state; Element X uses sliding sync). Flag removed in 1.164; key ignored there.
+  # Keep msc4354_enabled (sticky events) OFF: it lets Element Call switch to "matrix_2_0" mode,
+  # whose membership/identity format the bridge does not speak.
+
+# --- 2. MSC4140 delayed events (there is no msc4140_enabled flag; this setting turns it on, unless on >= 1.157
+#        experimental_features.msc4140_max_delayed_events_per_user is explicitly 0 - default 100 is fine) ------
+# Clients schedule a "leave" that fires if they vanish; without it calls get stuck.
+max_event_delay_duration: 24h
+
+rc_delayed_event_mgmt:       # default 1/s burst 5; every call participant restarts its timer every 4 s
+  per_second: 1
+  burst_count: 20
+rc_message:                  # default 0.2/s burst 10; Element Call recommends this
+  per_second: 0.5
+  burst_count: 30
+
+# --- 3. OpenID userinfo for lk-jwt-service ------------------------------------------------------------
+# Add "openid" to the resources of the listener Apache proxies to (SYNAPSE_UPSTREAM). Skip this if ANY resources
+# entry of that listener already lists "federation" (federation includes openid). Never put openid in its own
+# entry next to a separate federation entry: both mount /_matrix/federation and the later one replaces the
+# earlier (synapse/app/homeserver.py:101-118). Add it to the names list of the existing client entry instead.
+# Example - adapt your existing listener, do not add a second one on the same port:
+# listeners:
+#   - port: 8008
+#     type: http
+#     tls: false
+#     x_forwarded: true
+#     bind_addresses: ['127.0.0.1']
+#     resources:
+#       - names: [client, openid]
+#         compress: false
+
+# --- 4. Optional: let Synapse serve .well-known/matrix/client itself ----------------------------------
+# Only if https://@SERVER_NAME@/.well-known/matrix/client is routed to Synapse and public_baseurl is set.
+# extra_well_known_client_content:
+#   org.matrix.msc4143.rtc_foci:
+#     - type: livekit
+#       livekit_service_url: https://@RTC_HOST@/livekit/jwt

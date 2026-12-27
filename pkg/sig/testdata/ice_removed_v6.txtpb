@@ -1,0 +1,9 @@
+# proto-message: signaling.IceCandidate
+# A removal of an IPv6 candidate (16-byte ip: 2001:db8:85a3::8a2e:370:7334).
+added_V3 {
+  sdp: "candidate:FAKE 1 tcp 0 127.0.0.1 0 typ host"
+}
+removed {
+  ip: "\x20\x01\x0d\xb8\x85\xa3\x00\x00\x00\x00\x8a\x2e\x03\x70\x73\x34"
+  port: 61234
+}

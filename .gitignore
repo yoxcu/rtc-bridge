@@ -1,0 +1,9 @@
+deploy/m0/.env
+deploy/m0/out/
+*.db
+*.db-*
+*.wav
+rx-*.h264
+*.log
+matrix-session*.json
+/rtc-bridge

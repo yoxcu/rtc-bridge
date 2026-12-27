@@ -1,0 +1,49 @@
+# Additions to EXISTING Apache vhosts. Merge by hand; do not include this file as-is.
+# Copy out/well-known-client.json and out/well-known-server.json to /etc/apache2/well-known/.
+
+# ---------------------------------------------------------------------------------------------
+# (A) In the <VirtualHost *:@APACHE_TLS_PORT@> for https://@SERVER_NAME@  (the Matrix server_name host).
+#     If that host already serves /.well-known/matrix/client, merge the
+#     "org.matrix.msc4143.rtc_foci" key into the existing JSON instead (see out/well-known-client.json).
+#     If @SERVER_NAME@ == @HS_HOST@ and Synapse serves .well-known itself, use
+#     extra_well_known_client_content in homeserver.yaml instead (see out/synapse-additions.yaml).
+#     The ProxyPass "!" inside each <Location> beats a vhost-wide "ProxyPass / ..." wherever you paste
+#     this. Only if the vhost proxies via "<Location /> ProxyPass ...", paste this AFTER that block.
+# ---------------------------------------------------------------------------------------------
+<Location "/.well-known/matrix/client">
+    ProxyPass "!"
+    ForceType application/json
+    # Exactly one CORS header even if the vhost already has "Header [always] set Access-Control-Allow-Origin".
+    Header always set Access-Control-Allow-Origin "*"
+    Header unset Access-Control-Allow-Origin
+</Location>
+Alias "/.well-known/matrix/client" "/etc/apache2/well-known/well-known-client.json"
+
+# lk-jwt-service validates OpenID tokens via the federation userinfo endpoint and finds it ONLY via
+# this file or https://@SERVER_NAME@:8448 (no SRV lookup). Every federating homeserver ALSO obeys this
+# file, and it takes precedence over an SRV record.
+#  - @SERVER_NAME@:8448 already reaches Synapse with a valid cert, or this host already serves
+#    /.well-known/matrix/server: skip this block.
+#  - You federate via SRV _matrix-fed._tcp.@SERVER_NAME@ -> host:port: set m.server to that "host:port"
+#    only if that endpoint presents a certificate valid for "host" (not just for @SERVER_NAME@).
+#  - Use @HS_FED@ only if that vhost proxies all of /_matrix/federation/ and /_matrix/key/,
+#    or if this server does not federate at all (then section B alone is enough).
+<Location "/.well-known/matrix/server">
+    ProxyPass "!"
+    ForceType application/json
+</Location>
+Alias "/.well-known/matrix/server" "/etc/apache2/well-known/well-known-server.json"
+
+<Directory "/etc/apache2/well-known">
+    Require all granted
+</Directory>
+
+# ---------------------------------------------------------------------------------------------
+# (B) In the <VirtualHost *:@APACHE_TLS_PORT@> for https://@HS_HOST@  (Synapse client API).
+#     Skip this if that vhost already proxies /_matrix/federation/ or all of /_matrix (Synapse's
+#     recommended "ProxyPass /_matrix http://...:8008/_matrix nocanon" covers it). Otherwise put it
+#     BEFORE any broader ProxyPass there (e.g. "ProxyPass / ..."): server-level ProxyPass rules match
+#     in config order. This exposes exactly one unauthenticated federation path (OpenID userinfo);
+#     no real federation is opened.
+# ---------------------------------------------------------------------------------------------
+ProxyPass "/_matrix/federation/v1/openid/userinfo" "@SYNAPSE_UPSTREAM@/_matrix/federation/v1/openid/userinfo"

@@ -1,0 +1,5 @@
+# proto-message: signaling.IceCandidate
+# An added host candidate, libwebrtc's IceCandidate::ToString shape.
+added_V3 {
+  sdp: "candidate:1467250027 1 udp 2122260223 192.168.1.20 56143 typ host generation 0 ufrag Nq2v network-id 1"
+}

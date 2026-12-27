@@ -1,0 +1,10 @@
+# proto-message: signaling.Offer
+# No codec lists at all (absent, not empty messages) and max_bitrate_bps present as 0.
+# pkg/sig's ConnParams does not keep V4 presence: its encoder always writes the key,
+# the credentials and the bitrate, as RingRTC does, so a golden sets all four.
+v4 {
+  public_key: "\x85\x20\xf0\x09\x89\x30\xa7\x54\x74\x8b\x7d\xdc\xb4\x3e\xf7\x5a\x0d\xbf\x3a\x0d\x26\x38\x1a\xf4\xeb\xa4\xa9\x8e\xaa\x9b\x4e\x6a"
+  ice_ufrag: "Nq2v"
+  ice_pwd: "k8Fz0wQb3rLm/Tx9YpVd+e1H"
+  max_bitrate_bps: 0
+}

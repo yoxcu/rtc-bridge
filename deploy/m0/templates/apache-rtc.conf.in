@@ -1,0 +1,36 @@
+# New vhost: https://@RTC_HOST@  -> lk-jwt-service (/livekit/jwt/) and LiveKit signalling (/livekit/sfu/).
+# Media (ICE) does NOT go through Apache: 7881/tcp and 7882/udp must reach livekit-server directly.
+# Needs Apache >= 2.4.47 (upgrade=websocket in mod_proxy_http) and: a2enmod ssl headers proxy proxy_http alias
+<VirtualHost *:@APACHE_TLS_PORT@>
+    ServerName @RTC_HOST@
+
+    SSLEngine on
+    SSLCertificateFile    /etc/letsencrypt/live/@RTC_HOST@/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/@RTC_HOST@/privkey.pem
+
+    ProxyRequests     Off
+    ProxyPreserveHost On
+    RequestHeader set X-Forwarded-Proto "https"
+    # mod_proxy adds X-Forwarded-For itself.
+
+    # Element Call probes this; any non-404 makes it hand its "leave on disconnect" timer (1 h) to
+    # lk-jwt-service, which in standalone mode cannot authenticate to Synapse >= 1.164. A 404 keeps
+    # EC on its own 18 s delayed leave, restarted every 4 s. The Location-scoped "!" beats a server-level
+    # ProxyPass wherever it sits; after a <Location "/livekit/jwt/"> ProxyPass block it must come later.
+    # The CORS header lets EC see the 404 instead of a CORS error.
+    <Location "/livekit/jwt/delegate_delayed_leave">
+        ProxyPass "!"
+        Header always set Access-Control-Allow-Origin "*"
+    </Location>
+    RedirectMatch 404 "^/livekit/jwt/delegate_delayed_leave$"
+
+    # lk-jwt-service: /sfu/get, /get_token, /healthz. It sends its own CORS headers; do not add more.
+    ProxyPass        "/livekit/jwt/" "http://127.0.0.1:@LK_JWT_PORT@/"
+    ProxyPassReverse "/livekit/jwt/" "http://127.0.0.1:@LK_JWT_PORT@/"
+
+    # LiveKit: /rtc (WebSocket), /rtc/validate, /twirp/livekit.RoomService/* (used by lk-jwt-service).
+    # No timeout= needed: LiveKit pings every 5-10 s, and an upgraded tunnel idles out only after
+    # max(Timeout, timeout=), i.e. the global Timeout (300 s on Debian/Ubuntu).
+    ProxyPass        "/livekit/sfu/" "http://127.0.0.1:7880/" upgrade=websocket
+    ProxyPassReverse "/livekit/sfu/" "http://127.0.0.1:7880/"
+</VirtualHost>

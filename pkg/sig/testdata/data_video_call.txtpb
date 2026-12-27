@@ -1,0 +1,10 @@
+# proto-message: rtp_data.Message
+# A video call's sender status: video on, no screen share. The only fixture whose
+# video_enabled and sharing_screen differ, so a codec that swaps fields 2 and 3 fails.
+senderStatus {
+  id: 10320662796448478985
+  video_enabled: true
+  sharing_screen: false
+  audio_enabled: true
+}
+seqnum: 5

@@ -1,0 +1,40 @@
+# Milestone 0: MatrixRTC backend (LiveKit SFU + lk-jwt-service) for an existing Synapse.
+# Both services use host networking: LiveKit needs its ICE ports 1:1 on the public IP, and
+# lk-jwt-service must reach https://${RTC_HOST} (Twirp CreateRoom) and the homeserver's
+# federation OpenID endpoint the same way the internet does.
+name: matrix-rtc
+
+services:
+  livekit:
+    image: livekit/livekit-server:v1.13.10
+    command: ["--config", "/etc/livekit.yaml"]
+    network_mode: host
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_KEY}: ${LIVEKIT_SECRET}"
+      NODE_IP: "${NODE_IP}"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    restart: unless-stopped
+
+  lk-jwt:
+    image: ghcr.io/element-hq/lk-jwt-service:0.9.0
+    network_mode: host
+    environment:
+      LIVEKIT_URL: "wss://${RTC_HOST}/livekit/sfu"
+      LIVEKIT_KEY: "${LIVEKIT_KEY}"
+      LIVEKIT_SECRET: "${LIVEKIT_SECRET}"
+      # Matrix server_name(s) whose users may publish and create rooms. The bridge bot lives here too.
+      LIVEKIT_FULL_ACCESS_HOMESERVERS: "${SERVER_NAME}"
+      LIVEKIT_JWT_BIND: "127.0.0.1:${LK_JWT_PORT}"
+      LIVEKIT_LOG_LEVEL: info
+    # Only if this host is behind NAT without hairpin NAT (test ON this host:
+    #   curl -sS -m5 -o /dev/null -w '%{http_code}\n' https://${RTC_HOST}/livekit/sfu/  -> fails/hangs).
+    # Setting extra_hosts REPLACES the copy of the host's /etc/hosts inside the container, so list every
+    # name lk-jwt must reach through this Apache (those VirtualHosts must be *:443, not bound to a specific IP):
+    # extra_hosts:
+    #   - "${RTC_HOST}:127.0.0.1"      # Twirp CreateRoom
+    #   - "${SERVER_NAME}:127.0.0.1"   # /.well-known/matrix/server
+    #   - "${HS_HOST}:127.0.0.1"       # federation openid/userinfo
+    depends_on:
+      - livekit
+    restart: unless-stopped

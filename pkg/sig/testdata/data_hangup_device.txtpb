@@ -1,0 +1,7 @@
+# proto-message: rtp_data.Message
+# Accepted on another device (device 2); no seqnum.
+hangup {
+  id: 10320662796448478985
+  type: HANGUP_ACCEPTED
+  deviceId: 2
+}

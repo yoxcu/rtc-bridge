@@ -1,0 +1,7 @@
+# proto-message: rtp_data.Message
+# seqnum present as 0 (not absent).
+senderStatus {
+  id: 10320662796448478985
+  audio_enabled: true
+}
+seqnum: 0

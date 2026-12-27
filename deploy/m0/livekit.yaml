@@ -1,0 +1,20 @@
+# livekit-server v1.13.10. Keys come from LIVEKIT_KEYS, node IP from NODE_IP (see docker-compose.yml).
+port: 7880                      # HTTP/WS signalling + Twirp; only Apache talks to it
+bind_addresses: ["127.0.0.1"]   # HTTP/WS/Twirp only. ICE/TCP 7881 binds the wildcard; ICE/UDP 7882 binds every
+                                # non-loopback IP present at start (restart livekit after IP changes)
+logging:
+  level: info
+
+rtc:
+  tcp_port: 7881                # ICE/TCP fallback: open 7881/tcp in the firewall (direct, not via Apache)
+  udp_port: 7882                # single UDP mux port: open 7882/udp. Keeps clear of coturn's relay range.
+  use_external_ip: false        # NODE_IP is set explicitly instead of STUN discovery
+  # If the bridge or test clients sit behind the same NAT as this host and hairpin NAT does not work,
+  # also advertise the internal address:
+  # advertise_internal_ip: true
+
+room:
+  auto_create: false            # required: only lk-jwt-service (full-access users) may create rooms
+
+turn:
+  enabled: false                # existing coturn stays dedicated to legacy calls

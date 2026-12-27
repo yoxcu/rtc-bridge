@@ -1,0 +1,13 @@
+# proto-message: signaling.Answer
+# The answer pkg/sig sends (conn_pion.go): VP8 in the three lists, 2 Mbit/s,
+# pion-shaped credentials (16 and 32 characters).
+# public_key: RFC 7748 §6.1's Bob public key.
+v4 {
+  public_key: "\xde\x9e\xdb\x7d\x7b\x7d\xc1\xb4\xd3\x5b\x61\xc2\xec\xe4\x35\x37\x3f\x83\x43\xc8\x5b\x78\x67\x4d\xad\xfc\x7e\x14\x6f\x88\x2b\x4f"
+  ice_ufrag: "pQwErTyUiOpAsDfG"
+  ice_pwd: "hJkLzXcVbNmQwErTyUiOpAsDfGhJkLzX"
+  receive_video_codecs { type: VP8 }
+  max_bitrate_bps: 2000000
+  encode_only_video_codecs { type: VP8 }
+  decode_only_video_codecs { type: VP8 }
+}

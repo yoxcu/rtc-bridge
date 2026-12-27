@@ -1,0 +1,10 @@
+# proto-message: signaling.IceCandidate
+# A removal as RingRTC sends it: the address plus the dummy added candidate old
+# clients need (rr/core/signaling.rs:280-313).
+added_V3 {
+  sdp: "candidate:FAKE 1 tcp 0 127.0.0.1 0 typ host"
+}
+removed {
+  ip: "\xc6\x33\x64\x09"
+  port: 50000
+}

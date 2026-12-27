@@ -1,0 +1,7 @@
+# proto-message: rtp_data.Message
+# A normal hangup: type present as 0, deviceId absent.
+hangup {
+  id: 10320662796448478985
+  type: HANGUP_NORMAL
+}
+seqnum: 4

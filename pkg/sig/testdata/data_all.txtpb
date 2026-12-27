@@ -1,0 +1,20 @@
+# proto-message: rtp_data.Message
+# Every part at once, as the accumulated state with the final hangup merged in
+# (sg-plan §3.7); every bool true; a seqnum over 127 (two-byte varint).
+accepted { id: 10320662796448478985 }
+hangup {
+  id: 10320662796448478985
+  type: HANGUP_DECLINED
+  deviceId: 3
+}
+senderStatus {
+  id: 10320662796448478985
+  video_enabled: true
+  sharing_screen: true
+  audio_enabled: true
+}
+seqnum: 300
+receiverStatus {
+  id: 10320662796448478985
+  max_bitrate_bps: 2000000
+}
