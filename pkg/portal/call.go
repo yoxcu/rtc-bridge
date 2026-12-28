@@ -211,7 +211,7 @@ func (h *Hub) belongsUntil(out bridge.Outcome) lateJoin {
 // reasons, or its gate is closed. None (a zero kind) means the gate admitted the call.
 // h.mu must be held. The trigger and `!wa call` share it (D42); each checks first that
 // the room has no call.
-func (h *Hub) outboundRefusal(room id.RoomID, l *login, s callSetting, settingErr error) notice {
+func (h *Hub) outboundRefusal(room Room, l *login, s callSetting, settingErr error) notice {
 	if n := h.callRefusal(room, l, s, settingErr); n.kind != "" {
 		return n
 	}
@@ -225,9 +225,11 @@ func (h *Hub) outboundRefusal(room id.RoomID, l *login, s callSetting, settingEr
 // (condition 4), the setting could not be read or is off, the login is not connected or
 // sweeps. h.mu must be held. `!wa call` in a group portal checks it before it asks
 // the network for the roster (m8-plan D51), and outboundRefusal again at the admission.
-func (h *Hub) callRefusal(room id.RoomID, l *login, s callSetting, settingErr error) notice {
-	switch {
-	case h.late[room].open(time.Now()):
+func (h *Hub) callRefusal(room Room, l *login, s callSetting, settingErr error) notice {
+	switch late := h.late[room.ID]; {
+	case late.open(time.Now()) && room.Group:
+		return h.net.noticeGroupCallEnded(h.d.CommandPrefix, late.rejoin)
+	case late.open(time.Now()):
 		return h.net.noticeCallEnded()
 	case settingErr != nil:
 		return h.net.noticeSettingUnreadable()
@@ -260,13 +262,10 @@ func (h *Hub) trigger(ctx context.Context, evt *event.Event, room Room, login Lo
 	}
 	l := h.current[login]
 	var refusal notice
-	switch {
-	case room.Group && h.late[room.ID].open(time.Now()):
-		refusal = h.net.noticeGroupCallEnded(h.d.CommandPrefix)
-	case room.Group:
-		refusal = h.callRefusal(room.ID, l, s, settingErr)
-	default:
-		refusal = h.outboundRefusal(room.ID, l, s, settingErr)
+	if room.Group {
+		refusal = h.callRefusal(room, l, s, settingErr)
+	} else {
+		refusal = h.outboundRefusal(room, l, s, settingErr)
 	}
 	if rs.pending != nil {
 		h.endPending(rs.pending)
@@ -339,7 +338,7 @@ func (h *Hub) awaitPress(ctx context.Context, l *login, room Room, p *pending, s
 	case rs.call != nil: // one that came in meanwhile
 		refusal = h.net.noticeBusy()
 	default:
-		refusal = h.outboundRefusal(room.ID, l, s, nil)
+		refusal = h.outboundRefusal(room, l, s, nil)
 	}
 	if refusal.kind != "" {
 		h.mu.Unlock()

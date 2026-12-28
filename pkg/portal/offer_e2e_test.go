@@ -249,10 +249,10 @@ func (e *e2eEnv) testOfferRungOut(t *testing.T, x *e2eHub) {
 	late := time.Now()
 	key, _ := e.rawJoin(t, g.ID)
 	e2eWaitFor(t, "the late notice", 10*time.Second, func() bool { return len(e.notices(t, g.ID, e.botID, late)) > 0 })
-	if got, want := e.notices(t, g.ID, e.botID, late), noticeGroupCallEnded("!wa").text; !slices.Equal(got, []string{want}) {
+	if got, want := e.notices(t, g.ID, e.botID, late), noticeGroupCallEnded("!wa", false).text; !slices.Equal(got, []string{want}) {
 		t.Errorf("bot notices %q, want %q", got, want)
 	}
-	if got := x.h.CallCommand(t.Context(), g.ID, e.human.UserID, nil); got != noticeCallEnded.text {
+	if got := x.h.CallCommand(t.Context(), g.ID, e.human.UserID, nil); got != noticeGroupCallEnded("!wa", false).text {
 		t.Errorf("!wa call right after: %q", got)
 	}
 	e.rawLeave(t, g.ID, key)

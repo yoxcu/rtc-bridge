@@ -548,7 +548,7 @@ func (e *e2eEnv) testGroupLateAnswer(t *testing.T, x *e2eHub) {
 	key, _ := e.rawJoin(t, g.ID)
 	e2eWaitFor(t, "the late notice", 10*time.Second, func() bool { return len(e.notices(t, g.ID, e.botID, late)) > 0 })
 	time.Sleep(time.Second)
-	if got, want := e.notices(t, g.ID, e.botID, late), noticeGroupCallEnded("!wa").text; !slices.Equal(got, []string{want}) {
+	if got, want := e.notices(t, g.ID, e.botID, late), noticeGroupCallEnded("!wa", false).text; !slices.Equal(got, []string{want}) {
 		t.Errorf("bot notices %q, want %q", got, want)
 	}
 	if j := e.memberJoins(t, g.ID, e.botID, late); len(j) > 0 {

@@ -265,20 +265,13 @@ func TestGroupOfferNoAnswer(t *testing.T) {
 		e.hs.setState(roomG, rtc.CallMemberType, *evt.StateKey, owner, evt.Content.Raw)
 		e.hs.mu.Unlock()
 	}
-	late := func(rejoin bool) func(e *env) {
-		return func(e *env) {
-			e.h.mu.Lock()
-			e.h.late[roomG] = lateJoin{until: time.Now().Add(time.Minute), rejoin: rejoin}
-			e.h.mu.Unlock()
-		}
-	}
 	for _, tc := range []struct {
 		name  string
 		setup func(e *env)
 		why   bridge.NotRung // "": it rings
 	}{
 		{"you are in the call", inCall, bridge.AlreadyInCall},
-		{"your client may rejoin", late(true), notRungRejoin},
+		{"your client may rejoin", lateGroup(true), notRungRejoin},
 		{"the call cannot be read", func(e *env) {
 			e.hs.setHold(func(r hsReq) {
 				if r.Method == http.MethodGet && r.Path == "v3/rooms/"+string(roomG)+"/state" {
@@ -297,7 +290,7 @@ func TestGroupOfferNoAnswer(t *testing.T) {
 			time.Sleep(5 * time.Millisecond)
 		}, ""},
 		{"carol left", func(e *env) { e.h.OnEvent(context.Background(), member(roomG, carol, "CDEV", false, 0)) }, ""},
-		{"a late answer may come", late(false), ""},
+		{"a late answer may come", lateGroup(false), ""},
 		{"carol is in the call", func(e *env) { e.joins(roomG, carol, "CDEV") }, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

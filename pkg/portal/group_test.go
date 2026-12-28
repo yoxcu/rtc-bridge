@@ -40,6 +40,16 @@ func newGroupEnv(t *testing.T, cfg Config, announce bool) *env {
 	return e
 }
 
+// lateGroup is a setup after a call in roomG that a membership of yours may still belong to:
+// your connection was lost in it, or nobody answered its ring.
+func lateGroup(lost bool) func(*env) {
+	return func(e *env) {
+		e.h.mu.Lock()
+		defer e.h.mu.Unlock()
+		e.h.late[roomG] = lateJoin{until: time.Now().Add(time.Minute), rejoin: lost}
+	}
+}
+
 // joins sends user's active call.member for device in room, as state and as the event.
 func (e *env) joins(room id.RoomID, user id.UserID, device id.DeviceID) {
 	evt := member(room, user, device, true, 0)
@@ -354,11 +364,9 @@ func TestGroupCallCommandRefused(t *testing.T) {
 			cfg: &Config{GroupCalls: GroupCalls{Multi: true, Video: true}}},
 		{name: "video, multi off", kind: "multi_off", args: []string{"video"}, reply: replyMultiOff.text, reads: 1,
 			cfg: &Config{GroupCalls: GroupCalls{Users: []id.UserID{owner}, Video: true}}},
-		{name: "late answer", kind: "call_ended", reply: noticeCallEnded.text, setup: func(e *env) {
-			e.h.mu.Lock()
-			e.h.late[roomG] = lateJoin{until: time.Now().Add(time.Minute)}
-			e.h.mu.Unlock()
-		}},
+		{name: "late answer", kind: "call_ended", reply: noticeGroupCallEnded("!wa", false).text, setup: lateGroup(false)},
+		{name: "after a lost connection", kind: "call_ended", reply: noticeGroupCallEnded("!wa", true).text,
+			setup: lateGroup(true)},
 		{name: "calls off", kind: "calls_off", reply: noticeCallsOff("!wa").text,
 			setup: func(e *env) { e.kv.set(waNet.settingKey(owner), "off") }},
 	} {
@@ -545,13 +553,6 @@ func TestGroupButtonRefused(t *testing.T) {
 			e.h.OnEvent(t.Context(), evt)
 		}
 	}
-	late := func(rejoin bool) func(e *env) {
-		return func(e *env) {
-			e.h.mu.Lock()
-			e.h.late[roomG] = lateJoin{until: time.Now().Add(time.Minute), rejoin: rejoin}
-			e.h.mu.Unlock()
-		}
-	}
 	for _, tc := range []struct {
 		name  string
 		cfg   *Config // nil: groupCalls(true)
@@ -578,8 +579,8 @@ func TestGroupButtonRefused(t *testing.T) {
 			e.dialled(e.t)
 			<-e.calls
 		}, want: noticeBusy.text},
-		{name: "late answer", setup: late(false), want: noticeGroupCallEnded("!wa").text},
-		{name: "rejoin after a lost connection", setup: late(true), want: noticeGroupCallEnded("!wa").text},
+		{name: "late answer", setup: lateGroup(false), want: noticeGroupCallEnded("!wa", false).text},
+		{name: "rejoin after a lost connection", setup: lateGroup(true), want: noticeGroupCallEnded("!wa", true).text},
 		{name: "your client's own rejoin", joins: func(e *env) { e.ownerJoins(roomG) }, want: noticeRejoined("!wa").text},
 		{name: "a rejoin beside another one's notification", joins: func(e *env) {
 			e.ownerJoins(roomG)
@@ -787,7 +788,7 @@ func TestGroupButtonAfterLoss(t *testing.T) {
 	e.lost.Store(false)
 	for n := 2; n <= 4; n++ {
 		e.ownerPresses(roomG, rtc.IntentVideo)
-		if got := e.botNotices(t, n)[n-1]; got != noticeGroupCallEnded("!wa").text {
+		if got := e.botNotices(t, n)[n-1]; got != noticeGroupCallEnded("!wa", true).text {
 			t.Errorf("notice %q", got)
 		}
 		e.ownerLeaves(roomG)
@@ -813,7 +814,7 @@ func TestGroupLateAnswer(t *testing.T) {
 	e.ownerJoins(roomG)
 	waitFor(t, "the bot's notice", func() bool { return len(e.hs.notices(roomG, bot)) == 2 })
 	got := e.hs.notices(roomG, bot)
-	if !strings.HasPrefix(got[0], "Call to "+groupName+" cancelled") || got[1] != noticeGroupCallEnded("!wa").text {
+	if !strings.HasPrefix(got[0], "Call to "+groupName+" cancelled") || got[1] != noticeGroupCallEnded("!wa", false).text {
 		t.Errorf("bot notices %q", got)
 	}
 	e.noDial(t)

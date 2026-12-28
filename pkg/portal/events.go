@@ -166,18 +166,23 @@ func (h *Hub) onCallMember(ctx context.Context, evt *event.Event) {
 	h.trigger(ctx, evt, *room, login, s, err)
 }
 
-// noticeGroupCallEnded is noticeCallEnded in a group portal: your late answer put you in
-// the room's Element call. It does not say that the call ended: one that others started may
-// go on without you (D76).
-func (n Network) noticeGroupCallEnded(prefix string) notice {
-	return notice{n.noticeCallEnded().kind, "This " + n.Name + " call no longer rings here. Wait a minute before you call again. " +
-		n.groupCallHow(prefix)}
+// noticeGroupCallEnded is noticeCallEnded in a group portal, for the button and the command:
+// your connection was lost in the last call (LateRejoinWindow), or nobody answered its ring
+// (LateAnswerWindow). It does not say that the call ended: it may go on without you (D76).
+func (n Network) noticeGroupCallEnded(prefix string, lost bool) notice {
+	text := "This " + n.Name + " call no longer rings here. Wait a few seconds before you call again. "
+	if lost {
+		text = "Your connection was lost in the last " + n.Name + " call here, and Element may still rejoin by itself. " +
+			"Wait a minute before you call again. "
+	}
+	return notice{n.noticeCallEnded().kind, text + n.groupCallHow(prefix)}
 }
 
 // noticeRejoined refuses a membership in a group portal that came without a ring
-// notification: your client is back by itself (awaitPress, D83).
+// notification: your client is back by itself, or it never sends one (awaitPress, D83).
 func (n Network) noticeRejoined(prefix string) notice {
-	return notice{"rejoined", "Element seems to have rejoined this room's Element call by itself, so nobody was called. " +
+	return notice{"rejoined", "Nobody was called: your client joined this room's Element call without ringing, as " +
+		"Element does when it rejoins by itself. " +
 		n.groupCallHow(prefix)}
 }
 

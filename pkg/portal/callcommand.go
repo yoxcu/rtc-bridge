@@ -136,13 +136,18 @@ func (n Network) replyTooLarge(size, limit int) notice {
 		n.Name, limit, size)}
 }
 
-// groupCallHow is how to call the group from its portal once you are in the room's
+// groupCommandHow is how to call the group from its portal once you are in the room's
 // Element call, which Element Call never leaves by itself there and which refuses the
-// command (D50): the one instruction of the late-answer notice, D50's refusal and
-// noticeRejoined. It names the command with prefix, as noticeCallsOff does.
+// command (D50). It names the command with prefix, as noticeCallsOff does.
+func (n Network) groupCommandHow(prefix string) string {
+	return "To call this " + n.Name + " group, leave the Element call, then send `" + prefix + " " + CallCommandName + "`."
+}
+
+// groupCallHow is groupCommandHow where the call button works as well: the one instruction of
+// noticeGroupCallEnded, D50's refusal and noticeRejoined. The command comes first, as a client
+// that rings nobody has no button that works (D83).
 func (n Network) groupCallHow(prefix string) string {
-	return "To call this " + n.Name + " group, leave the Element call, then start it again or send `" +
-		prefix + " " + CallCommandName + "`."
+	return n.groupCommandHow(prefix) + " With Element the call button works too."
 }
 
 // replyInElementCall is D50's refusal.
@@ -154,8 +159,7 @@ func (n Network) replyInElementCall(prefix string) notice {
 // of somebody else (D83), which `!wa call` does not mind (D50).
 func (n Network) noticeJoinedOthers(prefix string) notice {
 	return notice{"joined_others", "Someone else is in this room's Element call, so you joined that one and nobody was " +
-		"called on " + n.Name + ". To call this " + n.Name + " group, leave the Element call, then send `" +
-		prefix + " " + CallCommandName + "`."}
+		"called on " + n.Name + ". " + n.groupCommandHow(prefix)}
 }
 
 // CallCommand runs the bot command `call` that sender sent in room with its arguments,
@@ -305,9 +309,9 @@ func (h *Hub) commandRefusal(room Room, l *login, s callSetting, settingErr erro
 	case !since.IsZero() && h.callerJoined(room, since):
 		return h.net.replyInElementCall(h.d.CommandPrefix)
 	case admit:
-		return h.outboundRefusal(room.ID, l, s, settingErr)
+		return h.outboundRefusal(room, l, s, settingErr)
 	}
-	return h.callRefusal(room.ID, l, s, settingErr)
+	return h.callRefusal(room, l, s, settingErr)
 }
 
 // callerJoined reports whether the hub got an active membership of one of room's callers
