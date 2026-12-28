@@ -91,6 +91,9 @@ func (h *Hub) onCallMember(ctx context.Context, evt *event.Event) {
 	stale := known && evt.Timestamp < old.ts
 	rs := h.rooms[evt.RoomID]
 	inCall := rs != nil && rs.call != nil
+	late := h.late[evt.RoomID]
+	// The membership of a lost client stays until its delayed leave: a press may come before.
+	mayPress := late.rejoin && late.open(now) && !rtc.ResentMember(evt)
 	if !stale {
 		m := seenMember{active: isActive, ts: evt.Timestamp, sender: evt.Sender, at: now}
 		switch {
@@ -122,7 +125,7 @@ func (h *Hub) onCallMember(ctx context.Context, evt *event.Event) {
 			Msg("ignoring an old call membership (a replay?): not calling")
 		return
 	}
-	if old.active {
+	if old.active && !mayPress {
 		return // a refresh
 	}
 	if inCall {
@@ -149,6 +152,8 @@ func (h *Hub) onCallMember(ctx context.Context, evt *event.Event) {
 	case evt.Sender != room.Owner:
 		log.Debug().Msg("call membership from someone other than the login's user: not calling")
 		return
+	case old.active && !room.Group:
+		return // a refresh: nothing tells a press there
 	case room.Group && renewed:
 		log.Info().Msg("a renewed call membership in a group portal, from before the bridge's start: not calling")
 		return
@@ -166,16 +171,18 @@ func (h *Hub) onCallMember(ctx context.Context, evt *event.Event) {
 	h.trigger(ctx, evt, *room, login, s, err)
 }
 
-// noticeGroupCallEnded is noticeCallEnded in a group portal, for the button and the command:
-// your connection was lost in the last call (LateRejoinWindow), or nobody answered its ring
-// (LateAnswerWindow). It does not say that the call ended: it may go on without you (D76).
+// noticeGroupCallEnded is noticeCallEnded in a group portal: nobody answered the last call's
+// ring (LateAnswerWindow; for the button and the command), or your connection was lost in it
+// (LateRejoinWindow; for the command alone, whose ring your client's rejoin would answer). It does not say that the call ended: it may go on without you (D76).
 func (n Network) noticeGroupCallEnded(prefix string, lost bool) notice {
-	text := "This " + n.Name + " call no longer rings here. Wait a few seconds before you call again. "
+	kind := n.noticeCallEnded().kind
 	if lost {
-		text = "Your connection was lost in the last " + n.Name + " call here, and Element may still rejoin by itself. " +
-			"Wait a minute before you call again. "
+		return notice{kind, "Your connection was lost in the last " + n.Name + " call here, and Element may still rejoin by itself. " +
+			"To call this " + n.Name + " group now, leave the Element call and press Element's call button. `" + prefix + " " +
+			CallCommandName + "` works again in a minute."}
 	}
-	return notice{n.noticeCallEnded().kind, text + n.groupCallHow(prefix)}
+	return notice{kind, "This " + n.Name + " call no longer rings here. Wait a few seconds before you call again. " +
+		n.groupCallHow(prefix)}
 }
 
 // noticeRejoined refuses a membership in a group portal that came without a ring

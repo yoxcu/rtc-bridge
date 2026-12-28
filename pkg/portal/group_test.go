@@ -580,7 +580,12 @@ func TestGroupButtonRefused(t *testing.T) {
 			<-e.calls
 		}, want: noticeBusy.text},
 		{name: "late answer", setup: lateGroup(false), want: noticeGroupCallEnded("!wa", false).text},
-		{name: "rejoin after a lost connection", setup: lateGroup(true), want: noticeGroupCallEnded("!wa", true).text},
+		{name: "rejoin after a lost connection", setup: lateGroup(true), joins: func(e *env) { e.ownerJoins(roomG) },
+			want: noticeRejoined("!wa").text},
+		{name: "calls off after a lost connection", setup: func(e *env) {
+			lateGroup(true)(e)
+			e.kv.set(waNet.settingKey(owner), "off")
+		}, want: noticeCallsOff("!wa").text},
 		{name: "your client's own rejoin", joins: func(e *env) { e.ownerJoins(roomG) }, want: noticeRejoined("!wa").text},
 		{name: "a rejoin beside another one's notification", joins: func(e *env) {
 			e.ownerJoins(roomG)
@@ -772,36 +777,60 @@ func TestGroupButtonAfterRejoin(t *testing.T) {
 	e.waitCallOver(roomG)
 }
 
-// After a call that ended with your connection lost the button waits for the minute, and
-// what you press meanwhile does not make it longer (D83).
+// After a call that ended with your connection lost your client's rejoin calls nobody, the
+// command waits for the minute, and a press calls at once (D83): also while the lost
+// client's membership is still there, which a renewal of it does not.
 func TestGroupButtonAfterLoss(t *testing.T) {
-	e := newGroupEnv(t, groupCalls(true), false)
-	e.h.t.hold, e.h.t.lateRejoin = 20*time.Millisecond, 400*time.Millisecond
-	e.ownerPresses(roomG, rtc.IntentVideo)
-	e.ghostJoined(t)
-	e.dialled(t).accept()
-	waitFor(t, "the answer", func() bool { return e.logs.line("the callee accepted the WhatsApp call") != nil })
-	e.lost.Store(true)
-	e.ownerLeaves(roomG)
-	e.waitCallOver(roomG)
-	over := time.Now()
-	e.lost.Store(false)
-	for n := 2; n <= 4; n++ {
-		e.ownerPresses(roomG, rtc.IntentVideo)
-		if got := e.botNotices(t, n)[n-1]; got != noticeGroupCallEnded("!wa", true).text {
-			t.Errorf("notice %q", got)
-		}
-		e.ownerLeaves(roomG)
+	for _, left := range []bool{true, false} {
+		t.Run(fmt.Sprintf("left=%t", left), func(t *testing.T) {
+			e := newGroupEnv(t, groupCalls(true), false)
+			e.h.t.hold, e.h.t.pendingWait = 20*time.Millisecond, 100*time.Millisecond
+			e.ownerPresses(roomG, rtc.IntentVideo)
+			e.ghostJoined(t)
+			e.dialled(t).accept()
+			waitFor(t, "the answer", func() bool { return e.logs.line("the callee accepted the WhatsApp call") != nil })
+			e.lost.Store(true)
+			e.ownerLeaves(roomG)
+			e.waitCallOver(roomG)
+			e.lost.Store(false)
+			if !left { // the call ended first (bridge.MatrixCall.Lost)
+				e.h.mu.Lock()
+				for key, m := range e.h.members[roomG] {
+					m.active = m.sender == owner
+					e.h.members[roomG][key] = m
+				}
+				e.h.mu.Unlock()
+			}
+			if reply := e.call(roomG, owner); reply != noticeGroupCallEnded("!wa", true).text {
+				t.Errorf("the command's reply %q", reply)
+			}
+			if !left {
+				evt := member(roomG, owner, "DEV", true, 0)
+				evt.Content.Raw["created_ts"] = time.Now().UnixMilli()
+				e.h.OnEvent(t.Context(), evt)
+				time.Sleep(150 * time.Millisecond)
+				if got := e.hs.notices(roomG, bot); len(got) != 1 {
+					t.Errorf("notices after a renewal: %q", got)
+				}
+			}
+			e.ownerJoins(roomG)
+			if got := e.botNotices(t, 2)[1]; got != noticeRejoined("!wa").text {
+				t.Errorf("notice %q", got)
+			}
+			e.waitCallOver(roomG)
+			if left {
+				e.ownerLeaves(roomG)
+			}
+			if n := e.sess.dials.Load(); n != 1 {
+				t.Errorf("dialled %d times before the press, want 1", n)
+			}
+			e.ownerPresses(roomG, rtc.IntentVideo)
+			e.ghostJoined(t)
+			e.dialled(t)
+			e.ownerLeaves(roomG)
+			e.waitCallOver(roomG)
+		})
 	}
-	if n := e.sess.dials.Load(); n != 1 {
-		t.Errorf("dialled %d times, want 1", n)
-	}
-	time.Sleep(time.Until(over.Add(410 * time.Millisecond)))
-	e.ownerPresses(roomG, rtc.IntentVideo)
-	e.ghostJoined(t)
-	e.dialled(t)
-	e.ownerLeaves(roomG)
-	e.waitCallOver(roomG)
 }
 
 // A late answer to our ring calls nobody (D83).

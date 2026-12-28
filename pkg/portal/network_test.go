@@ -68,7 +68,7 @@ var waTexts = map[string]string{
 	"busy":                  "Another WhatsApp call is active",
 	"call_ended":            "The WhatsApp call has already ended. To call back, start a new call in a minute",
 	"call_ended_group":      "This WhatsApp call no longer rings here. Wait a few seconds before you call again. To call this WhatsApp group, leave the Element call, then send `!wa call`. With Element the call button works too.",
-	"call_lost_group":       "Your connection was lost in the last WhatsApp call here, and Element may still rejoin by itself. Wait a minute before you call again. To call this WhatsApp group, leave the Element call, then send `!wa call`. With Element the call button works too.",
+	"call_lost_group":       "Your connection was lost in the last WhatsApp call here, and Element may still rejoin by itself. To call this WhatsApp group now, leave the Element call and press Element's call button. `!wa call` works again in a minute.",
 	"call_help":             "Call this chat on WhatsApp as a voice call: you get a voice ring here; answer it and WhatsApp rings the contact, or in a group chat its members (where group calls are switched on for you). `video` calls a group with your camera (where group video is switched on). For a video call to a contact, use the video call button.",
 	"call_state_unreadable": "Could not read this room's Element call: try again in a few seconds",
 	"calls_help":            "Show or change how your WhatsApp calls are bridged: off, voice or video (the default).",

@@ -724,7 +724,7 @@ work say D74 where D75 is meant).
     before your membership. meowcaller asks for a key frame at the resume if frames were lost, so your picture never
     starts in mid-stream.
   - **A rejoin after the end must not ring the contact.** `Hub.late`, which already refuses a late answer (10 s), also
-    refuses a new membership for a minute after a call that ended with your connection lost (`LateRejoinWindow`): nothing
+    refuses a new membership (in a group portal only `!wa call`, D83) for a minute after a call that ended with your connection lost (`LateRejoinWindow`): nothing
     in a membership tells an automatic rejoin from a new call. The call may end before your membership does (the contact
     hangs up 3 s after the loss, your leave comes 15 s later), so half a minute, as it was first, left too little. A
     client back before its leave has its old membership, which is no new one. The bot says that the call is over and to
@@ -914,16 +914,17 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
   - **It must not ring a whole group by accident.** So not for: a room with a call or a ring (you join that one, also while
     it is held, D75); a renewed membership (js-sdk writes `created_ts` only then), which is all that a bridge started
     meanwhile sees of an old one; a second device while the first is in the call; a late answer to a ring (its notice
-    stays); the minute after a call that ended with your connection lost (`Hub.late`, D75); and a membership without its
-    ring notification.
+    stays); and a membership without its ring notification.
   - **A press is told from a rejoin by its ring notification** (`Hub.awaitPress`; it replaces, since 2026-12-27, a minute
     without the button after every leave outside a call of ours). Element rejoins by itself after a lost connection, with
     a membership like a new one, and after a call our bot is no longer in LiveKit to see whether you hung up. But js-sdk
     sends the notification only for a join that Element Call asks for, as the first one in the call, and drops it once
     anybody is in the call; its own rejoin sends none (read in 24929be and 3f05dc4, `pendingNotificationToSend`). On
     2026-12-27 all 10 presses in a group had one, 0.3-2.2 s after the membership.
-    - So the button works at once after an ordinary end, whoever ended the call, and a refused press costs the next one
-      nothing. The minute was started again by the leave after each refused press, and pressing on kept the button blocked.
+    - So the button works at once after every end, also one with your connection lost (your decision, 2026-12-28), also while
+      the lost client's old membership is still there [if js-sdk sends the notification then: not seen yet]. `!wa call` still waits for that minute (`Hub.late`, D75): it rings the room,
+      and your client's own rejoin would answer.
+    - A refused press costs the next one nothing. The minute was started again by the leave after each refused press, and pressing on kept the button blocked.
     - A rejoin calls nobody however late it comes, also after a restart of the bridge; the minute let a later one through.
       The bot says so once no notification came for `PendingDeclineWait`, 10 s.
     - The wait takes neither the room nor the login's gate, so another call that comes in meanwhile is bridged; a press whose
@@ -1038,8 +1039,8 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     matches the ID of our stanza (`entryID`). [Inferred: that the error ack carries it; the line `call rejected by server` shows it.]
     The notice says "refused by the server (code)", for 411 in a group also that a call may already be running. That
     411 means this is inferred from the one case.
-  - **Still refused:** within a minute after a call that ended with your connection lost (D83), so that Element's
-    own rejoin rings nobody; right after a ring that nobody answered (`LateAnswerWindow`); and a group too large to
+  - **Still refused:** `!wa call` within a minute after a call that ended with your connection lost (D83; the button works), so
+    that Element's own rejoin rings nobody; right after a ring that nobody answered (`LateAnswerWindow`); and a group too large to
     call, though one could join its running call. The button and `!wa call` give the same notice, which does not say that the
     call has ended.
   - **Redundant, kept:** `Session.offers` also holds a call's group, but `admit` consumes it, and it is about one offer's age and kind.

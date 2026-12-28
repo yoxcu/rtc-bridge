@@ -57,7 +57,8 @@ const (
 	LateAnswerWindow = 10 * time.Second
 	// LateRejoinWindow is the same after a call that ended while your connection was lost
 	// (bridge.Outcome.Lost, D75): your client rejoins by itself when it is back, and nothing
-	// in that membership tells it from a new call. It would ring the contact. The call may end
+	// in that membership tells it from a new call (in a group portal its ring notification does,
+	// awaitPress). It would ring the contact. The call may end
 	// as early as the loss is seen (bridge.MatrixCall.Lost), with the membership still active
 	// until its delayed leave up to 18 s later: the minute leaves a client that is back a
 	// little after that enough time.
