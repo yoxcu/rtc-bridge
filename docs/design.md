@@ -743,7 +743,9 @@ runbook: runs 2ia, 2ia2 and 2ib passed); the bridge itself has not.
     others must not open your microphone. So being in the room's Element call already is no answer, nor is a client that
     rejoins by itself after a lost connection: the bot says to use the WhatsApp app. The hub
     reads who is in the call before the bot joins it (`!wa call`'s read, D50), and the core looks once more right before
-    the ring and when its request returns (`CallOptions.RingFirst`). A ring that fails ends the call here at once, with
+    the ring and when its request returns (`CallOptions.RingFirst`). *Since 2026-12-28* a late response costs no answer: the
+    ring itself comes back among the room's events, and a join behind it there is one, also before the request returns (a
+    lost response is asked for again after 4 s, about when real answers come). A ring that fails ends the call here at once, with
     the same notice, instead of holding the gate for 90 s that nobody can answer. A late answer to a ring that just ended
     (`LateAnswerWindow`) does not keep a new call from ringing: you wanted to join this group's call.
     - **Who may still rejoin** (within D75's `LateRejoinWindow`, a minute): you if your connection was lost in the last

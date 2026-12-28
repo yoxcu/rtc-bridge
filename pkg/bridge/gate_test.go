@@ -41,7 +41,8 @@ func TestRouted(t *testing.T) {
 		{"decline", rtc.DeclineEventType, nil, true},
 		{"decline without class", event.Type{Type: rtc.DeclineType}, nil, true},
 		{"decline as state", event.Type{Type: rtc.DeclineType, Class: event.StateEventType}, &key, false},
-		{"notification", rtc.NotificationEventType, nil, false}, // the call never reads one
+		{"notification", rtc.NotificationEventType, nil, true},
+		{"notification as state", event.Type{Type: rtc.NotificationType, Class: event.StateEventType}, &key, false},
 		{"message", event.EventMessage, nil, false},
 		{"legacy invite", event.CallInvite, nil, false},
 		{"sticky rtc.member", event.Type{Type: "org.matrix.msc4143.rtc.member", Class: event.MessageEventType}, nil, false},

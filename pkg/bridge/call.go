@@ -131,7 +131,8 @@ type CallOptions struct {
 	// NoStartNotice skips the start notice (in a portal the ring and the call tile are
 	// the start, m5-plan §1.5).
 	NoStartNotice bool
-	// RingFirst (inbound only): only a join after our ring went out is the answer. Whoever
+	// RingFirst (inbound only): only a join after our ring went out is the answer: after the
+	// ring itself in events, or after its request returned, whichever is first. Whoever
 	// is in the Matrix call before that ends the incoming call as NotRung: a client that
 	// never left the room's call, or rejoined by itself, must not open its microphone to
 	// the caller (D76). So does a ring that failed: nothing could answer the call then.
@@ -555,7 +556,7 @@ func (r *callState) start(events <-chan *event.Event) bool {
 }
 
 // ring rings the room and starts the ring timeout. With RingFirst it decides the result if
-// there is no ring, or if someone joined while its request was under way.
+// there is no ring, or if someone joined before it.
 func (r *callState) ring(events <-chan *event.Event) {
 	notification, err := r.call.Ring(r.ctx, r.o.RingTimeout)
 	err = logid.MaskError(err)
@@ -570,7 +571,9 @@ func (r *callState) ring(events <-chan *event.Event) {
 	default:
 		r.notification = notification
 		if r.o.RingFirst {
-			r.catchUp(events) // a join among them is no answer: firstJoin sees no Rang yet
+			// A join before the ring is no answer: firstJoin sees no Rang yet. One after it, while
+			// the response was late, is: it waits for the loop.
+			r.catchUp(events, notification)
 		}
 		r.out.Rang = time.Now()
 		r.log.Info().Stringer("event_id", notification).Msg("rang the room")
@@ -609,21 +612,23 @@ func (r *callState) loop(events <-chan *event.Event) {
 		case <-r.ctx.Done():
 			r.end(Interrupted, "interrupted", nil)
 		case <-r.farDone:
-			r.acceptPending(time.Now())
+			r.accept()
 			if r.answered() {
 				r.end(Answered, r.o.Network.reason(r.far.EndReason()), nil)
 			} else {
 				r.dir.farEnded()
 			}
 		case <-r.call.Done():
-			r.acceptPending(time.Now())
+			r.accept()
 			if r.answered() {
 				r.end(Answered, r.call.EndReason(), nil)
 			} else {
 				r.fail(errors.New(r.call.EndReason()))
 			}
 		case <-r.waitC:
-			r.dir.timedOut()
+			if r.accept(); !r.answered() {
+				r.dir.timedOut()
+			}
 		case <-r.maxC:
 			r.end(Answered, "max duration reached", nil)
 		case <-r.holdC:
@@ -632,17 +637,7 @@ func (r *callState) loop(events <-chan *event.Event) {
 			r.recheck(events, false)
 			r.presence(time.Now())
 		case <-r.accepted:
-			if r.ending() {
-				r.acceptPending(time.Now()) // the end's case comes next
-				continue
-			}
-			// The callee's audio replaces the ringback.
-			now := time.Now()
-			r.accepted = nil
-			Connect(r.far, r.call)
-			r.answer(now)
-			r.log.Info().Float64("after_dial_s", now.Sub(r.out.Dialed).Seconds()).Msg("the callee accepted the " + r.o.Network.Name + " call")
-			r.bridged()
+			r.accept()
 		case <-r.ready:
 			r.ready, r.out.Ready = nil, time.Now()
 		case <-bound:
@@ -653,6 +648,7 @@ func (r *callState) loop(events <-chan *event.Event) {
 				events = nil
 				continue
 			}
+			r.accept() // a leave is a hangup or a lost connection then, no cancel
 			r.event(evt, time.Now())
 		case now := <-tick.C:
 			s := r.stats(now)
@@ -667,20 +663,28 @@ func (r *callState) loop(events <-chan *event.Event) {
 	}
 }
 
-// acceptPending takes an accept that is ready together with an end, whichever of the
-// two cases select picked (the accept's case defers to a ready end): the callee did
-// accept, so the call counts as answered. No Connect and no OnAnswered: the call is
-// ending, never bridged. Inbound has no accept channel.
-func (r *callState) acceptPending(now time.Time) {
-	if r.accepted == nil {
-		return
-	}
+// accept takes the callee's accept, if it is ready, and bridges the call. What ends a call
+// that rings (either leg's end, your leave, the dial timeout) asks it first, as select picks
+// any of the ready cases: the callee did accept, so the call counts as answered. No Connect
+// and no OnAnswered if a leg has ended: the call is over, never bridged. Inbound has no
+// accept channel.
+func (r *callState) accept() {
 	select {
 	case <-r.accepted:
-		r.accepted = nil
-		r.answer(now)
-		r.log.Info().Float64("after_dial_s", now.Sub(r.out.Dialed).Seconds()).Msg("the callee accepted the " + r.o.Network.Name + " call as it ended")
 	default:
+		return
+	}
+	r.accepted = nil
+	now, over, how := time.Now(), r.ending(), ""
+	if over {
+		how = " as it ended"
+	} else {
+		Connect(r.far, r.call) // the callee's audio replaces the ringback
+	}
+	r.answer(now)
+	r.log.Info().Float64("after_dial_s", now.Sub(r.out.Dialed).Seconds()).Msg("the callee accepted the " + r.o.Network.Name + " call" + how)
+	if !over {
+		r.bridged()
 	}
 }
 
@@ -696,14 +700,14 @@ func (r *callState) ending() bool {
 }
 
 // Routed reports whether a call acts on evt, i.e. whether a router hands it to the
-// call room's events channel: call memberships, room memberships and declines (of our
-// ring; event checks which). It reads only the type and whether there is a state key,
-// so it holds whether or not the event's type class is set.
+// call room's events channel: call memberships, room memberships, ring notifications (for
+// our own, catchUp) and declines (of our ring; event checks which). It reads only the type
+// and whether there is a state key, so it holds whether or not the event's type class is set.
 func Routed(evt *event.Event) bool {
 	switch evt.Type.Type {
 	case rtc.CallMemberType, event.StateMember.Type:
 		return evt.StateKey != nil
-	case rtc.DeclineType:
+	case rtc.NotificationType, rtc.DeclineType:
 		return evt.StateKey == nil
 	}
 	return false

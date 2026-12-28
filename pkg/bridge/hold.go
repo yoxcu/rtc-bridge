@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	"github.com/yoxcu/rtc-bridge/pkg/logid"
 )
@@ -112,7 +113,7 @@ func (r *callState) recheck(events <-chan *event.Event, over bool) {
 	if !r.held() {
 		return
 	}
-	r.catchUp(events)
+	r.catchUp(events, "")
 	switch {
 	case !r.held():
 	case over:
@@ -122,15 +123,17 @@ func (r *callState) recheck(events <-chan *event.Event, over bool) {
 	}
 }
 
-// catchUp handles the events that already wait.
-func (r *callState) catchUp(events <-chan *event.Event) {
+// catchUp handles the events that already wait, up to the event last if it is among them.
+func (r *callState) catchUp(events <-chan *event.Event, last id.EventID) {
 	for {
 		select {
 		case evt, ok := <-events:
 			if !ok {
 				return
 			}
-			r.event(evt, time.Now())
+			if r.event(evt, time.Now()); last != "" && evt.ID == last {
+				return
+			}
 		default:
 			return
 		}

@@ -2,6 +2,7 @@ package mxbot
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -42,13 +43,14 @@ func TestRouterForwards(t *testing.T) {
 
 	member := roomEvent(testRoom, rtc.CallMemberEventType, ptr("_@alice:hs_DEV_m.call"))
 	roomMember := roomEvent(testRoom, event.StateMember, ptr("@alice:hs"))
+	ring := roomEvent(testRoom, rtc.NotificationEventType, nil)
 	decline := roomEvent(testRoom, rtc.DeclineEventType, nil)
 	message := roomEvent(testRoom, event.EventMessage, nil)
 	for _, evt := range []*event.Event{
 		member,
 		roomMember,
 		message,
-		roomEvent(testRoom, rtc.NotificationEventType, nil),
+		ring,
 		// a call.member without a state key is a timeline event (message class): not a membership
 		roomEvent(testRoom, event.Type{Type: rtc.CallMemberType, Class: event.MessageEventType}, nil),
 		roomEvent("!other:hs", rtc.CallMemberEventType, ptr("_@alice:hs_DEV_m.call")),
@@ -63,7 +65,7 @@ func TestRouterForwards(t *testing.T) {
 	for evt := range ch {
 		got = append(got, evt)
 	}
-	if len(got) != 3 || got[0] != member || got[1] != roomMember || got[2] != decline {
+	if !slices.Equal(got, []*event.Event{member, roomMember, ring, decline}) {
 		t.Fatalf("forwarded %v", got)
 	}
 	select {

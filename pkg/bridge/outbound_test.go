@@ -298,6 +298,34 @@ func TestOutboundAcceptAndEndTogether(t *testing.T) {
 	}
 }
 
+// An accept that is ready together with your leave or the dial timeout is an answered call,
+// whichever case select picks: a lost connection holds it, nobody "did not answer".
+func TestOutboundAcceptAndCancelTogether(t *testing.T) {
+	for i := range 100 {
+		r := newRun()
+		r.dialOut(options(), nil, func() {
+			close(r.wa.accepted)
+			r.events <- left(alice, key1)
+		})
+		r.rang(t)
+		r.events <- joined(alice, key1)
+		if o := r.wait(t); o.Result != Answered || o.Reason != reasonEveryoneLeft {
+			t.Fatalf("run %d, a leave: %s %q", i, o.Result, o.Reason)
+		}
+		o := options()
+		o.Network.DialTimeout = time.Nanosecond
+		r = newRun()
+		r.dialOut(o, nil, func() { close(r.wa.accepted) })
+		r.rang(t)
+		r.events <- joined(alice, key1)
+		waitFor(t, "connect or the end", func() bool { return len(r.wa.calls()) > 0 })
+		r.wa.end("over")
+		if o := r.wait(t); o.Result != Answered || o.Reason != "whatsapp: over" {
+			t.Fatalf("run %d, the timeout: %s %q", i, o.Result, o.Reason)
+		}
+	}
+}
+
 // The last human leaving while WhatsApp rings cancels the WhatsApp call.
 func TestOutboundLeftWhileRinging(t *testing.T) {
 	r := ringing(t, options())
