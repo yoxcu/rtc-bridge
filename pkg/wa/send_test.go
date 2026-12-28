@@ -114,14 +114,14 @@ func newSendTest(t *testing.T, video bool) *sendTest {
 	return st
 }
 
-// frames writes n frames, each followed by 50 ms, and lets the Leg send what they asked
-// for.
+// frames writes n frames, lets the Leg send what each asked for, and then lets 50 ms pass: the
+// Leg's goroutines read the clock too.
 func (st *sendTest) frames(n int) {
 	for range n {
 		st.cam.frame(st.rtp)
 		st.rtp += 4500
-		st.clk.Advance(50 * time.Millisecond)
 		st.settle()
+		st.clk.Advance(50 * time.Millisecond)
 	}
 }
 
@@ -333,7 +333,7 @@ func TestSendTurnOnRetry(t *testing.T) {
 	if got, want := st.stanzas(), []string{"stop video", "video enabled true"}; !slices.Equal(got, want) {
 		t.Fatalf("stanzas %v, want %v", got, want)
 	}
-	st.frames(11) // P frames; the 11th, 500 ms after the request, asks again
+	st.frames(10) // P frames; the 10th, 500 ms after the request, asks again
 	if n := st.cam.asked(); n != 2 {
 		t.Errorf("%d requests, want 2", n)
 	}
@@ -342,7 +342,7 @@ func TestSendTurnOnRetry(t *testing.T) {
 		t.Errorf("packetized after the 6: %s, want IP", got)
 	}
 	tx := st.tx()
-	if tx.DroppedGated != 1 || tx.DroppedWaitIDR != 11 || tx.OwnRequests != 2 ||
+	if tx.DroppedGated != 1 || tx.DroppedWaitIDR != 10 || tx.OwnRequests != 2 ||
 		tx.MaxKeyframeWait != 550*time.Millisecond {
 		t.Errorf("tx %+v", tx)
 	}
@@ -362,7 +362,7 @@ func TestSendTurnOnFails(t *testing.T) {
 	st.f.enableErr = errors.New("not connected")
 	st.f.mu.Unlock()
 	before := len(st.f.sent())
-	st.frames(40) // 2 s: a 1 at the first frame, then one per 550 ms (the 1 returns 50 ms later)
+	st.frames(40) // 2 s: a 1 at the first frame, then one per keyframeRetry
 	ons := func() int { return strings.Count(strings.Join(st.stanzas(), ","), "video enabled true") }
 	if n := ons(); n != 4 {
 		t.Errorf("%d attempts in 2 s, want 4", n)
@@ -370,7 +370,7 @@ func TestSendTurnOnFails(t *testing.T) {
 	st.f.mu.Lock()
 	st.f.enableErr = nil
 	st.f.mu.Unlock()
-	st.frames(13) // 5 inside keyframeRetry of the last failure, the 5th sends the 1
+	st.frames(9) // the first, keyframeRetry after the last failure, sends the 1
 	if n := ons(); n != 5 {
 		t.Errorf("%d attempts, want 5", n)
 	}
@@ -380,7 +380,7 @@ func TestSendTurnOnFails(t *testing.T) {
 	if n := strings.Count(st.logs.String(), "announcing our camera failed"); n != 1 {
 		t.Errorf("%d failure lines, want 1", n)
 	}
-	if tx := st.tx(); tx.CameraOn != 1 || tx.DroppedGated != 45 || tx.OwnRequests != 1 {
+	if tx := st.tx(); tx.CameraOn != 1 || tx.DroppedGated != 41 || tx.OwnRequests != 1 {
 		t.Errorf("tx %+v", tx)
 	}
 }

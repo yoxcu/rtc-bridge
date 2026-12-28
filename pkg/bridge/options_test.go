@@ -251,7 +251,7 @@ func TestOnAnswered(t *testing.T) {
 			r.wa.end("rejected")
 			return r
 		}, Declined},
-		// Answered, but never bridged: the call is ending (acceptPending).
+		// Answered, but never bridged: the call is over (accept).
 		{"outbound accept with the end", func(o CallOptions) *run {
 			r := newRun()
 			r.dialOut(o, nil, func() { close(r.wa.accepted); r.wa.end("rejected") })

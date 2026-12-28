@@ -1070,6 +1070,18 @@ func TestRingFirst(t *testing.T) {
 		{name: "joins while the ring is under way", setup: func(r *run) {
 			r.call.ring = func() { r.events <- joined(alice, key1) }
 		}, rings: true, why: AlreadyInCall},
+		{name: "answers before the ring's response", setup: func(r *run) {
+			r.call.ring = func() {
+				r.events <- &event.Event{Type: rtc.NotificationEventType, ID: notif}
+				r.events <- joined(alice, key1)
+			}
+		}, rings: true},
+		{name: "joins just before the ring", setup: func(r *run) {
+			r.call.ring = func() {
+				r.events <- joined(alice, key1)
+				r.events <- &event.Event{Type: rtc.NotificationEventType, ID: notif}
+			}
+		}, rings: true, why: AlreadyInCall},
 		{name: "the ring fails", setup: func(r *run) { r.call.ringErr = errors.New("no") }, rings: true, why: RingFailed},
 		{name: "nobody to ring", setup: func(r *run) { r.call.noMembers = true }, rings: true, why: RingFailed},
 		{name: "the room refuses", setup: func(r *run) { r.room.joinErr = fmt.Errorf("portal: %w", NotRung("so there")) },

@@ -183,13 +183,15 @@ func (n Network) noticeRejoined(prefix string) notice {
 
 // onNotification fills in a pending decline: the ring notification from the room's
 // owner that relates to the trigger's call.member. Declines requested before it arrived
-// go out now, and a group's call is placed (awaitPress).
+// go out now, and a group's call is placed (awaitPress). The room's call gets every one: its
+// own ring tells it which joins came after (bridge.CallOptions.RingFirst).
 func (h *Hub) onNotification(ctx context.Context, evt *event.Event) {
 	member := rtc.NotifiedMember(evt)
 	if member == "" {
 		return
 	}
 	h.mu.Lock()
+	h.forward(evt)
 	rs := h.rooms[evt.RoomID]
 	if rs == nil || rs.pending == nil || rs.pending.trigger != member || rs.pending.owner != evt.Sender {
 		h.mu.Unlock()

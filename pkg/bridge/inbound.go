@@ -71,7 +71,7 @@ func RunInbound(ctx context.Context, leg InboundLeg, room MatrixRoom, events <-c
 // nobodyYet is RingFirst's check right before the ring: it ends the call as AlreadyInCall if
 // someone is in the Matrix call, by the snapshot or an event that came since.
 func (in *inbound) nobodyYet(events <-chan *event.Event) bool {
-	in.catchUp(events) // a join among them is firstJoin's
+	in.catchUp(events, "") // a join among them is firstJoin's
 	if in.inCall() > 0 {
 		in.setupFailed(AlreadyInCall)
 	}

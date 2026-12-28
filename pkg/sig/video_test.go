@@ -89,10 +89,13 @@ func acceptedLoop(t *testing.T, o loopOpts) (*loop, *Call) {
 	if err := errors.Join(c.Proceed(), c.Accept()); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case <-l.gotAccept:
-	case <-time.After(10 * time.Second):
-		t.Fatal("not accepted")
+	// Our accept reaches the caller before the call counts as accepted here.
+	for _, side := range []<-chan struct{}{l.gotAccept, c.Accepted()} {
+		select {
+		case <-side:
+		case <-time.After(10 * time.Second):
+			t.Fatal("not accepted")
+		}
 	}
 	return l, c
 }

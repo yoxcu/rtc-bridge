@@ -118,6 +118,8 @@ type fakeHS struct {
 	n       int
 	// hold, if set, runs before a request is answered (it may block).
 	hold func(r hsReq)
+	// deliver, if set, gets the ring notifications sent, as the appservice does.
+	deliver func(context.Context, *event.Event)
 }
 
 func newFakeHS(t *testing.T) *fakeHS {
@@ -200,12 +202,30 @@ func (f *fakeHS) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	status, resp := f.answer(req)
+	if ring := f.ringSent(req, resp); ring != nil && f.deliver != nil {
+		// Synapse hands the appservice a room's events in order, so the ring comes before any
+		// answer to it; its request's response may come after both.
+		f.mu.Unlock()
+		f.deliver(context.Background(), ring)
+		f.mu.Lock()
+	}
 	req.Done = time.Now()
 	f.reqs = append(f.reqs, req)
 	f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// ringSent is the ring notification that req sent, resp being its answer, or nil.
+func (f *fakeHS) ringSent(req hsReq, resp any) *event.Event {
+	p := strings.Split(req.Path, "/")
+	if len(p) != 6 || p[3] != "send" || p[4] != rtc.NotificationType {
+		return nil
+	}
+	sent, _ := resp.(map[string]any)["event_id"].(string)
+	return &event.Event{Type: rtc.NotificationEventType, Sender: req.User, RoomID: id.RoomID(p[2]), ID: id.EventID(sent),
+		Content: event.Content{Raw: req.Body}}
 }
 
 func errResp(code string) map[string]any { return map[string]any{"errcode": code, "error": code} }
@@ -841,6 +861,7 @@ func newEnvOn(t *testing.T, net Network, cfg Config) *env {
 	e.hs.portal(roomB, ghostB, true)
 	e.h = New(net, cfg, Deps{NewClient: e.client, Bot: bot, Resolver: e.res, KV: e.kv, CommandPrefix: "!wa"},
 		zerolog.New(e.logs).With().Str("component", "calls").Logger())
+	e.hs.deliver = e.h.OnEvent
 	real := e.h.join
 	e.h.join = func(ctx context.Context, cli *mautrix.Client, room id.RoomID, o joinOptions, log zerolog.Logger) (
 		bridge.MatrixCall, error) {

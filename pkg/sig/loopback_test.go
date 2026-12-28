@@ -243,8 +243,8 @@ func (l *loop) run(o loopOpts) {
 					select {
 					case <-l.gotAccept:
 					default:
-						close(l.gotAccept)
 						l.caller.startMedia()
+						close(l.gotAccept)
 					}
 				}
 			}
