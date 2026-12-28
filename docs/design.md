@@ -929,7 +929,8 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     - The wait takes neither the room nor the login's gate, so another call that comes in meanwhile is bridged; a press whose
       notification finds one is refused as busy. Your leave ends the wait without a word, and the next press is a new one. A
       second device that joins meanwhile joins the first, and its Element sends no notification.
-    - A client that sends no such notification cannot use the button; `!wa call` works.
+    - A client that sends no such notification cannot use the button; `!wa call` works. The notice after those 10 s fits it
+      too, and names the command first.
     - *Not covered:* Element Call joining anew without you. Its "Reconnect" button is a press; from its source, only a
       changed LiveKit transport would do it by itself [inferred].
     - A call that others start keeps the minute (D76): an answer has no notification either, as the bot is in the call first.
@@ -1028,8 +1029,8 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     `<accept>` as for a call that rings here. Nobody is rung. [From a WhatsApp Web capture and two other projects; not tried
     by us.] The lobby also says whether it is a video call; in one without your camera we say 6, as in D84.
   - **Over** (nobody but us connected, no roster, an error): a new call. **No usable answer within 5 s:** nobody is
-    called and the notice says so; the hint is dropped, so that the next try places a new call instead of failing for ever.
-    The notice says that, but not how to try: the button still waits D83's minute.
+    called and the notice says so; the hint is dropped, so that the next try, at once if you like, places a new call instead of
+    failing for ever; the notice says that too.
     **Any other failure:** a notice, and nobody is rung, because a new call would ring everybody.
   - **In it** (`Accepted`, the end of the ring tone) at the first roster that has us connected too. Without a key or a relay the
     library leaves after 20 s, and the notice says that going back in failed, not that nobody answered or that the call ended.
@@ -1037,8 +1038,10 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     matches the ID of our stanza (`entryID`). [Inferred: that the error ack carries it; the line `call rejected by server` shows it.]
     The notice says "refused by the server (code)", for 411 in a group also that a call may already be running. That
     411 means this is inferred from the one case.
-  - **Still refused:** within a minute after a lost connection or after you left Element's call while none of ours ran (D83), so that
-    Element's own rejoin rings nobody; and a group too large to call, though one could join its running call.
+  - **Still refused:** within a minute after a call that ended with your connection lost (D83), so that Element's
+    own rejoin rings nobody; right after a ring that nobody answered (`LateAnswerWindow`); and a group too large to
+    call, though one could join its running call. The button and `!wa call` give the same notice, which does not say that the
+    call has ended.
   - **Redundant, kept:** `Session.offers` also holds a call's group, but `admit` consumes it, and it is about one offer's age and kind.
 
 **SG5 (1:1 Signal calls inside a mautrix-signal fork), step 1 of 3: the neutral hub, 2026-12-25. Built on `sg5`; the
