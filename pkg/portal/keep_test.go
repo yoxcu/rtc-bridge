@@ -131,6 +131,53 @@ func TestKeptCallJoined(t *testing.T) {
 	}
 }
 
+// All our memberships in the room's group call count from its start, however often you leave
+// and go back in: Element Web's timer shows the oldest one's age. The next call starts anew.
+func TestKeptCallStart(t *testing.T) {
+	e := newGroupEnv(t, groupCalls(true), false)
+	e.h.t.pendingWait = 100 * time.Millisecond
+	e.sess.over = make(chan struct{})
+	e.res.members = map[string]id.UserID{membersG[0]: ghostA}
+	before := time.Now()
+	e.ownerPresses(roomG, rtc.IntentVideo)
+	c := e.ghostJoined(t)
+	start := c.since
+	if start.Before(before) || start.After(time.Now()) {
+		t.Fatalf("start %v", start)
+	}
+	for i := range 3 {
+		tile, unmark, err := c.people(t.Context(), membersG[0], bridge.VideoNone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := e.ghostJoined(t).since; !got.Equal(start) {
+			t.Errorf("round %d: a person's tile counts from %v, want %v", i, got, start)
+		}
+		tile.Hangup("left the call")
+		unmark()
+		e.dialled(t).accept()
+		time.Sleep(20 * time.Millisecond)
+		e.ownerLeaves(roomG)
+		e.waitCallOver(roomG)
+		if got := e.ghostJoined(t).since; !got.Equal(start) {
+			t.Errorf("round %d: the kept call counts from %v, want %v", i, got, start)
+		}
+		if i == 2 {
+			break
+		}
+		e.ownerJoins(roomG)
+		if c = e.ghostJoined(t); !c.since.Equal(start) {
+			t.Errorf("round %d: back in, it counts from %v, want %v", i, c.since, start)
+		}
+	}
+	close(e.sess.over)
+	waitFor(t, "the bot to leave", func() bool { return !e.shown() && len(e.kv.markers(t)) == 0 })
+	e.ownerPresses(roomG, rtc.IntentVideo)
+	if c := e.ghostJoined(t); !c.since.After(start) {
+		t.Errorf("the next call counts from %v", c.since)
+	}
+}
+
 // failJoins makes our joins fail from now on, after the membership was handed over.
 func (e *env) failJoins() {
 	e.h.join = func(context.Context, *mautrix.Client, id.RoomID, joinOptions, zerolog.Logger) (bridge.MatrixCall, error) {

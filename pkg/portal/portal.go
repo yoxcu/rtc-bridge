@@ -308,6 +308,7 @@ type joinOptions struct {
 	callers     func(id.UserID) bool // whom the call is for (bridge.Matrix.WithCallers); nil: any human
 	people      bridge.PersonJoin    // the far side's people's tiles (bridge.Matrix.WithPeople); nil: none
 	peopleVideo bridge.VideoMode     // theirs
+	since       time.Time            // when the room's call began (bridge.Matrix.WithStart); zero: with this join
 }
 
 // timing are the constants above, as fields so tests can shorten them; ring is the
@@ -387,7 +388,8 @@ func New(net Network, cfg Config, d Deps, log zerolog.Logger) *Hub {
 		devices: map[id.UserID]bool{}, sticky: map[id.RoomID]bool{}}
 	h.join = func(ctx context.Context, cli *mautrix.Client, room id.RoomID, o joinOptions, log zerolog.Logger) (
 		bridge.MatrixCall, error) {
-		return bridge.OpenMatrix(cli, room, h.d.HTTP, log).WithCallers(o.callers).WithPeople(o.people, o.peopleVideo).JoinCall(ctx, o.mode)
+		return bridge.OpenMatrix(cli, room, h.d.HTTP, log).WithCallers(o.callers).WithPeople(o.people, o.peopleVideo).
+			WithStart(o.since).JoinCall(ctx, o.mode)
 	}
 	return h
 }

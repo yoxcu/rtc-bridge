@@ -807,10 +807,12 @@ func TestRoomMembersToPeopleTarget(t *testing.T) {
 }
 
 // JoinCall hands WithCallers' and WithPeople's functions to the call it joins, and its own
-// tile what it needs to leave and join again: the same content on the same state key.
+// tile what it needs to leave and join again: the same content on the same state key, and
+// WithStart's start.
 func TestWithPeople(t *testing.T) {
 	var mu sync.Mutex
-	var sent []any // the call.member requests: the joins with their path and content, and "leave"
+	var sent []any   // the call.member requests: the joins with their path and content, and "leave"
+	var starts []any // the joins' created_ts
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		mu.Lock()
@@ -819,7 +821,9 @@ func TestWithPeople(t *testing.T) {
 			if err := json.Unmarshal(body, &join); err != nil {
 				t.Error(err)
 			}
-			delete(join, "created_ts") // to this server the membership is always there: a renewal
+			starts = append(starts, join["created_ts"]) // to this server the membership is always there: a renewal
+			delete(join, "created_ts")
+			delete(join, "expires") // counts from created_ts
 			sent = append(sent, []any{r.URL.Path, join})
 		} else if strings.HasSuffix(r.URL.Path, "/delayed_events/d1/send") {
 			sent = append(sent, "leave")
@@ -850,9 +854,9 @@ func TestWithPeople(t *testing.T) {
 	}
 	cli.DeviceID, cli.Log = "BOT", zerolog.Nop()
 	m := OpenMatrix(cli, "!room:hs", &http.Client{}, zerolog.Nop())
-	with := m.WithCallers(func(u id.UserID) bool { return u == alice }).WithPeople(newCrowd().join, VideoCall)
-	if m.person != nil || with.callers == nil {
-		t.Error("WithPeople changed its receiver or lost the callers")
+	with := m.WithCallers(func(u id.UserID) bool { return u == alice }).WithPeople(newCrowd().join, VideoCall).WithStart(time.UnixMilli(1234))
+	if m.person != nil || !m.since.IsZero() || with.callers == nil {
+		t.Error("WithPeople or WithStart changed its receiver or lost the callers")
 	}
 	for _, tc := range []struct {
 		m    *Matrix
@@ -874,12 +878,16 @@ func TestWithPeople(t *testing.T) {
 		own.hide()
 		call.Hangup("over")
 		mu.Lock()
-		join := []any{"/_matrix/client/v3/rooms/!room:hs/state/org.matrix.msc3401.call.member/_@bot:hs_BOT_m.call",
-			jsonObject(t, rtc.MemberContent(self, "BOT", "https://lk.hs", "!room:hs", rtc.IntentAudio))}
+		content := jsonObject(t, rtc.MemberContent(self, "BOT", "https://lk.hs", "!room:hs", rtc.IntentAudio))
+		delete(content, "expires")
+		join := []any{"/_matrix/client/v3/rooms/!room:hs/state/org.matrix.msc3401.call.member/_@bot:hs_BOT_m.call", content}
 		if want := []any{join, "leave", join, "leave"}; !reflect.DeepEqual(sent, want) {
 			t.Errorf("sent %v, want a join, a leave and both again: %v", sent, want)
 		}
-		sent = nil
+		if got := reflect.DeepEqual(starts, []any{1234.0, 1234.0}); got != tc.want {
+			t.Errorf("want %v: the joins count from %v", tc.want, starts)
+		}
+		sent, starts = nil, nil
 		mu.Unlock()
 	}
 }

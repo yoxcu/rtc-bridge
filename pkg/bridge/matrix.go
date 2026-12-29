@@ -107,6 +107,7 @@ type Matrix struct {
 	callers     func(id.UserID) bool // WithCallers; nil = every human
 	person      PersonJoin           // WithPeople; nil = no tiles
 	personVideo VideoMode            // WithPeople's, of the tiles
+	since       time.Time            // WithStart
 }
 
 var _ MatrixRoom = (*Matrix)(nil)
@@ -135,6 +136,15 @@ func (m *Matrix) WithCallers(callers func(id.UserID) bool) *Matrix {
 func (m *Matrix) WithPeople(join PersonJoin, video VideoMode) *Matrix {
 	c := *m
 	c.person, c.personVideo = join, video
+	return &c
+}
+
+// WithStart is m with the calls JoinCall joins counted from since (rtc.Join), also when our
+// own tile comes back: they are part of a call that has run since then. Zero: from the join.
+// m is not changed.
+func (m *Matrix) WithStart(since time.Time) *Matrix {
+	c := *m
+	c.since = since
 	return &c
 }
 
@@ -183,7 +193,7 @@ func (m *Matrix) JoinCall(ctx context.Context, video VideoMode) (MatrixCall, err
 		return nil, err
 	}
 	join := func(ctx context.Context) (membership, error) {
-		mem, err := rtc.Join(ctx, m.cli, m.room, info, svc, video.intent(), m.log)
+		mem, err := rtc.Join(ctx, m.cli, m.room, info, svc, video.intent(), m.since, m.log)
 		if err != nil {
 			return nil, fmt.Errorf("join the MatrixRTC call: %w", err)
 		}

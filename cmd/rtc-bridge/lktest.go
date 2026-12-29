@@ -123,7 +123,7 @@ type lkConfig struct {
 // the bot, then LiveKit, whose readers close the recordings.
 func lkCall(ctx context.Context, stopSignals func(), cli *mautrix.Client, room id.RoomID, info *rtc.RoomInfo, svc string, c lkConfig, log zerolog.Logger) int {
 	st := &lkStats{start: time.Now()}
-	mem, err := rtc.Join(ctx, cli, room, info, svc, rtc.IntentAudio, log) // an Element Call voice client
+	mem, err := rtc.Join(ctx, cli, room, info, svc, rtc.IntentAudio, time.Time{}, log) // an Element Call voice client
 	if err != nil {
 		log.Error().Err(err).Msg("joining the MatrixRTC call failed")
 		return 1

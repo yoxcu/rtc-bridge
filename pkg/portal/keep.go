@@ -2,6 +2,7 @@ package portal
 
 import (
 	"context"
+	"time"
 
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
@@ -16,6 +17,7 @@ type keptCall struct {
 	stop   context.CancelFunc
 	done   chan struct{} // closed once the bot has left, or its membership is handed over
 	unmark func()        // drops the sweep marker; whoever took the membership over runs it
+	since  time.Time     // portalRoom.since of the call that you left
 
 	// Guarded by Hub.mu: how it ends, decided once.
 	leaving, taken bool
@@ -43,7 +45,7 @@ func (h *Hub) keepCall(pr *portalRoom, video bridge.VideoMode, out bridge.Outcom
 	nobody := func(id.UserID) bool { return false }
 	jctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	pr.call.HandOver()
-	call, unmark, err := h.joinCall(jctx, l, room.ID, user, device, joinOptions{mode: video, callers: nobody},
+	call, unmark, err := h.joinCall(jctx, l, room.ID, user, device, joinOptions{mode: video, callers: nobody, since: pr.since},
 		log.With().Str("leg", "kept").Logger())
 	cancel()
 	if err != nil {
@@ -53,7 +55,7 @@ func (h *Hub) keepCall(pr *portalRoom, video bridge.VideoMode, out bridge.Outcom
 		return false
 	}
 	log.Info().Msg("the group call goes on without you: the room keeps showing it")
-	k := &keptCall{stop: stop, done: make(chan struct{}), unmark: unmark}
+	k := &keptCall{stop: stop, done: make(chan struct{}), unmark: unmark, since: pr.since}
 	h.mu.Lock()
 	h.kept[room.ID] = k
 	h.mu.Unlock()

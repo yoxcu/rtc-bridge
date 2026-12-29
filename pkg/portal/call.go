@@ -506,6 +506,9 @@ type portalRoom struct {
 	call   bridge.MatrixCall
 	unmark func()
 	kept   bool
+	// since is when the room's group call began, for all our memberships in it: with JoinCall,
+	// or before the kept call whose place that took. Zero in a DM portal.
+	since time.Time
 
 	mu     sync.Mutex
 	ghosts map[id.UserID]bool // the ghosts joinPerson has in the call, or joining it
@@ -560,6 +563,13 @@ func (r *portalRoom) JoinCall(ctx context.Context, video bridge.VideoMode) (brid
 		o.people, o.peopleVideo = r.joinPerson, r.people
 	}
 	k := r.h.takeKept(r.room.ID)
+	switch {
+	case k != nil:
+		r.since = k.since
+	case r.room.Group:
+		r.since = time.Now()
+	}
+	o.since = r.since
 	call, unmark, err := r.h.joinCall(ctx, r.l, r.room.ID, user, device, o, r.log)
 	if k != nil {
 		if err != nil {
@@ -619,7 +629,7 @@ func (r *portalRoom) joinPerson(ctx context.Context, person string, video bridge
 	}
 	nobody := func(id.UserID) bool { return false }
 	call, unmark, err := r.h.joinCall(ctx, r.l, r.room.ID, ghost, r.h.net.GhostDevice,
-		joinOptions{mode: video, callers: nobody}, log)
+		joinOptions{mode: video, callers: nobody, since: r.since}, log)
 	if err != nil {
 		r.release(ghost)
 		return nil, nil, err

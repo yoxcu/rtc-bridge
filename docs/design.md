@@ -1056,6 +1056,15 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     back in (`Hub.takeKept`). The old sweep marker goes after the new one is written. If the new join fails, the membership is
     emptied at once. Over an existing membership `rtc.Join` writes `created_ts`, as js-sdk's renewals do: Synapse would keep
     an identical event, and its 4 h would run on from the first call. A kept call that is already leaving is waited for.
+  - **The call's start stays** (after the second live test: Element's timer began again at each hangup). Element Web shows the age of
+    the oldest membership (`memberships[0].createdTs()`), and yours is a new one each time. So all our memberships in a group call,
+    the people's tiles included as the bot's own one hides behind them, carry its start as `created_ts` (`portalRoom.since`, through
+    `keptCall.since` to the call that goes back in). `expires` counts from `created_ts` in js-sdk and ruma, so it grows by the time
+    since the start: a membership still expires 4 h after its join.
+    - **Nothing else hangs on the oldest membership:** js-sdk's `getTransport` ignores it (`multi_sfu`), key distribution compares `created_ts` only per device (and our rooms are unencrypted), and the ring goes out only
+      into an empty call. The delayed leave does not read the content. The members' order changes: ours come before yours.
+    - **Limits:** the start is our own join, so the timer may jump by the moment between your press and that. Our tiles are now the
+      oldest members, also in the first call when the bot joined before you.
   - **Element Web's call entry in the chat** stays "ongoing" only because of that. It ties the entry (the ring notification) to the
     room's session: when the last membership goes, it forgets the entry, and for a new session it waits for a notification that
     references the new membership (`LatestRtcNotificationEventStore`). Joining again after a gap therefore never brought it back,

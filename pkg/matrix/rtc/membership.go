@@ -72,10 +72,12 @@ func (s *MembershipStats) Add(o MembershipStats) {
 // delayed leave, sends the join content and restarts the leave right away (proving it
 // survived) and then every RestartEvery until Leave, in the order js-sdk uses. ctx
 // bounds only these first requests: the membership lives until Leave or Abandon. intent is
-// the call's for every send of the content, re-sends included.
+// the call's for every send of the content, re-sends included. since is when the call began,
+// for a membership that joins it later but is to count from then (Element Web's call timer
+// shows the oldest membership's age); zero: it counts from now.
 func Join(ctx context.Context, cli *mautrix.Client, room id.RoomID, info *RoomInfo, serviceURL string, intent Intent,
-	log zerolog.Logger) (*Membership, error) {
-	return join(ctx, cli, room, info, serviceURL, intent, log, func() (<-chan time.Time, func()) {
+	since time.Time, log zerolog.Logger) (*Membership, error) {
+	return join(ctx, cli, room, info, serviceURL, intent, since, log, func() (<-chan time.Time, func()) {
 		t := time.NewTicker(RestartEvery)
 		return t.C, t.Stop
 	})
@@ -83,7 +85,7 @@ func Join(ctx context.Context, cli *mautrix.Client, room id.RoomID, info *RoomIn
 
 // join is Join with the ticker injected, so tests drive the keep-alive by hand.
 func join(ctx context.Context, cli *mautrix.Client, room id.RoomID, info *RoomInfo, serviceURL string, intent Intent,
-	log zerolog.Logger, newTicker func() (<-chan time.Time, func())) (*Membership, error) {
+	since time.Time, log zerolog.Logger, newTicker func() (<-chan time.Time, func())) (*Membership, error) {
 	if cli.DeviceID == "" { // the state key and membershipID would silently lack it
 		return nil, errors.New("client has no device ID")
 	}
@@ -103,8 +105,14 @@ func join(ctx context.Context, cli *mautrix.Client, room id.RoomID, info *RoomIn
 	// A membership that is still there, another call's of ours (Abandon) or a crashed run's: an
 	// identical join would be deduplicated into that event and expire with it. As a renewal,
 	// which js-sdk marks with created_ts too, it is a new event, and nobody sees us leave.
-	if there, err := m.present(ctx); err == nil && there {
-		m.content["created_ts"] = time.Now().UnixMilli()
+	now := time.Now()
+	if there, err := m.present(ctx); err == nil && there && since.IsZero() {
+		since = now
+	}
+	if !since.IsZero() {
+		// The expiry counts from created_ts, and is to be memberExpires from now all the same.
+		m.content["created_ts"] = since.UnixMilli()
+		m.content["expires"] = (memberExpires + max(now.Sub(since), 0)).Milliseconds()
 	}
 	// If this fails, the leave just scheduled clears whatever stale membership is left.
 	if err := m.sendJoin(ctx); err != nil {

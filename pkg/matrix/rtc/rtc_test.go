@@ -688,7 +688,7 @@ func startCall(t *testing.T, f *fakeHS) (*Membership, tickers) {
 func startCallIntent(t *testing.T, f *fakeHS, intent Intent) (*Membership, tickers) {
 	t.Helper()
 	tk := tickers{make(chan time.Time)}
-	m, err := join(context.Background(), f.client(), room, &RoomInfo{Version: "10"}, svc, intent, zerolog.Nop(), tk.new)
+	m, err := join(context.Background(), f.client(), room, &RoomInfo{Version: "10"}, svc, intent, time.Time{}, zerolog.Nop(), tk.new)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -735,7 +735,7 @@ func TestJoinNeedsDelayID(t *testing.T) {
 	f := newFakeHS(t)
 	f.reply("PUT "+member, 200, map[string]string{"event_id": "$sent-at-once"})
 	tk := tickers{make(chan time.Time)}
-	if _, err := join(context.Background(), f.client(), room, &RoomInfo{Version: "10"}, svc, IntentAudio, zerolog.Nop(), tk.new); err == nil {
+	if _, err := join(context.Background(), f.client(), room, &RoomInfo{Version: "10"}, svc, IntentAudio, time.Time{}, zerolog.Nop(), tk.new); err == nil {
 		t.Fatal("joined without a delayed leave")
 	}
 	if k := keys(f.since(0)); !reflect.DeepEqual(k, []string{list, sched, "PUT " + member}) {
@@ -758,7 +758,7 @@ func TestJoinGivenUp(t *testing.T) {
 		return f.memberPUT(r)
 	})
 	tk := tickers{make(chan time.Time)}
-	if _, err := join(ctx, f.client(), room, &RoomInfo{Version: "10"}, svc, IntentAudio, zerolog.Nop(), tk.new); !errors.Is(err, context.Canceled) {
+	if _, err := join(ctx, f.client(), room, &RoomInfo{Version: "10"}, svc, IntentAudio, time.Time{}, zerolog.Nop(), tk.new); !errors.Is(err, context.Canceled) {
 		t.Fatalf("join given up: %v", err)
 	}
 	if k := keys(f.since(0)); !reflect.DeepEqual(k, []string{list, sched, "GET " + member, "PUT " + member, "PUT " + member}) {
@@ -773,7 +773,7 @@ func TestJoinGivenUp(t *testing.T) {
 
 	f = callHS(t)
 	f.reply("PUT "+member, 403, errBody("M_FORBIDDEN"))
-	if _, err := join(context.Background(), f.client(), room, &RoomInfo{Version: "10"}, svc, IntentAudio, zerolog.Nop(), tk.new); !errors.Is(err, mautrix.MForbidden) {
+	if _, err := join(context.Background(), f.client(), room, &RoomInfo{Version: "10"}, svc, IntentAudio, time.Time{}, zerolog.Nop(), tk.new); !errors.Is(err, mautrix.MForbidden) {
 		t.Fatalf("refused join: %v", err)
 	}
 	if k := keys(f.since(0)); !reflect.DeepEqual(k, []string{list, sched, "GET " + member, "PUT " + member}) {
@@ -1064,10 +1064,43 @@ func TestJoinTakesOver(t *testing.T) {
 	if ts, _ := sent["created_ts"].(float64); int64(ts) < now {
 		t.Errorf("created_ts %v, want at least %d", sent["created_ts"], now)
 	}
+	if exp, _ := sent["expires"].(float64); int64(exp) != memberExpires.Milliseconds() {
+		t.Errorf("expires %v", sent["expires"])
+	}
 	delete(sent, "created_ts")
 	raw, _ := json.Marshal(sent)
 	assertJSON(t, string(raw), goldenMember)
 	if err := next.Leave(context.Background()); err != nil || f.member() != "{}" {
 		t.Errorf("leave: %v, membership %q", err, f.member())
+	}
+}
+
+// A membership that joins a call which began earlier counts from its start, over an existing
+// membership or not, and still expires memberExpires after the join.
+func TestJoinSince(t *testing.T) {
+	f := callHS(t)
+	since := time.Now().Add(-5 * time.Hour) // longer ago than memberExpires
+	for range 2 {
+		before := time.Now().UnixMilli()
+		m, err := join(context.Background(), f.client(), room, &RoomInfo{Version: "10"}, svc, IntentAudio, since,
+			zerolog.Nop(), tickers{make(chan time.Time)}.new)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sent struct {
+			CreatedTS int64 `json:"created_ts"`
+			Expires   int64 `json:"expires"`
+		}
+		if err := json.Unmarshal([]byte(f.member()), &sent); err != nil {
+			t.Fatal(err)
+		}
+		joined := sent.CreatedTS + sent.Expires - memberExpires.Milliseconds()
+		if sent.CreatedTS != since.UnixMilli() || joined < before-1 || joined > time.Now().UnixMilli() {
+			t.Errorf("created_ts %d, expires %d: want %d, and %v from the join", sent.CreatedTS, sent.Expires,
+				since.UnixMilli(), memberExpires)
+		}
+		if err := m.Abandon(context.Background()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
