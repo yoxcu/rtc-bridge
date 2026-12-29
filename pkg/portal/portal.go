@@ -297,6 +297,7 @@ type Hub struct {
 	bridged map[bridgedKey]*bridgedCall         // the calls Bridged knows
 	reminds map[bridgedKey]time.Time            // when a call's last reminder got its notice (Reminded)
 	late    map[id.RoomID]lateJoin              // rooms where your next membership may still belong to the last call
+	kept    map[id.RoomID]*keptCall             // group portals whose call runs on without you (keepCall)
 	devices map[id.UserID]bool                  // users whose call device exists (this process created it)
 	sticky  map[id.RoomID]bool                  // rooms whose Matrix 2.0 membership was warned about
 }
@@ -382,7 +383,7 @@ func New(net Network, cfg Config, d Deps, log zerolog.Logger) *Hub {
 			LateRejoinWindow, bridge.MaxRingTimeout, bridge.DefaultHold, settingRetry},
 		logins: map[any]*login{}, current: map[LoginKey]*login{}, rooms: map[id.RoomID]*roomState{},
 		members: map[id.RoomID]map[string]seenMember{}, bridged: map[bridgedKey]*bridgedCall{},
-		reminds: map[bridgedKey]time.Time{}, late: map[id.RoomID]lateJoin{},
+		reminds: map[bridgedKey]time.Time{}, late: map[id.RoomID]lateJoin{}, kept: map[id.RoomID]*keptCall{},
 		devices: map[id.UserID]bool{}, sticky: map[id.RoomID]bool{}}
 	h.join = func(ctx context.Context, cli *mautrix.Client, room id.RoomID, o joinOptions, log zerolog.Logger) (
 		bridge.MatrixCall, error) {

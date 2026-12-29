@@ -57,6 +57,8 @@ func (d *fakeDialer) JoinGroupCall(context.Context, string, types.JID) (*meowcal
 	return nil, errDial
 }
 
+func (d *fakeDialer) CheckGroupCall(context.Context, string, types.JID) error { return errDial }
+
 func (d *fakeDialer) GroupCallTargets(_ context.Context, groupID string) ([]types.JID, error) {
 	d.calls = append(d.calls, "targets "+groupID)
 	if d.targets == nil {
@@ -75,15 +77,15 @@ func lids(n int) []types.JID {
 }
 
 // DialGroup by size (m8-plan D51): one target is a 1:1 call to it, 2 and 31 one group call
-// bound to the group, voice or video as asked (m8b-plan 4.1), 0 and 32 meowcaller's bound
-// errors; every error masked, errors.Is through it.
+// bound to the group, voice or video as asked (m8b-plan 4.1), 32 meowcaller's bound
+// error, 0 nothing; every error masked, errors.Is through it.
 func TestDialGroupDispatch(t *testing.T) {
 	for _, c := range []struct {
 		n    int
 		call string
 		is   error
 	}{
-		{0, "group 0 " + oldGroup.String(), errTooSmall},
+		{0, "", errNoRunningCall},
 		{1, "1:1 " + lids(1)[0].String(), errDial},
 		{2, "group 2 " + oldGroup.String(), errDial},
 		{31, "group 31 " + oldGroup.String(), errDial},
@@ -94,13 +96,17 @@ func TestDialGroupDispatch(t *testing.T) {
 			s := &Session{dial: d}
 			want := fmt.Sprintf("%s video=%v", c.call, video)
 			leg, err := s.DialGroup(context.Background(), oldGroup, lids(c.n), video, zerolog.Nop())
-			if leg != nil || !errors.Is(err, c.is) || !slices.Equal(d.calls, []string{want}) {
+			calls := []string{want}
+			if c.n == 0 {
+				calls = nil
+			}
+			if leg != nil || !errors.Is(err, c.is) || !slices.Equal(d.calls, calls) {
 				t.Errorf("%d targets: leg %v, err %v, calls %q; want %q and %v", c.n, leg, err, d.calls, want, c.is)
 				continue
 			}
 			noLeak(t, []byte(err.Error()))
 		}
-		if IsGroupCall(lids(c.n)) != strings.HasPrefix(c.call, "group ") {
+		if IsGroupCall(lids(c.n)) != !strings.HasPrefix(c.call, "1:1 ") {
 			t.Errorf("%d targets: IsGroupCall %v disagrees with the dial", c.n, IsGroupCall(lids(c.n)))
 		}
 	}

@@ -121,6 +121,14 @@ func (w session) DialGroup(ctx context.Context, group string, targets []string, 
 	return leg, nil
 }
 
+func (w session) GroupCallOver(ctx context.Context, group string) <-chan struct{} {
+	jid, err := parse(group)
+	if err != nil {
+		return nil
+	}
+	return w.s.GroupCallOver(ctx, jid)
+}
+
 // IsGroupCall is wa.IsGroupCall. Targets that are no JIDs count as a group call, the
 // stricter answer; DialGroup refuses them.
 func (session) IsGroupCall(targets []string) bool {

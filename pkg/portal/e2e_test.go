@@ -1165,6 +1165,8 @@ func (s *e2eSession) GroupCallTargets(_ context.Context, group string) ([]string
 	return slices.Clone(s.groups[group]), nil
 }
 
+func (s *e2eSession) GroupCallOver(context.Context, string) <-chan struct{} { return nil }
+
 // DialGroup hands out a leg to targets, or fails once with dialErr.
 func (s *e2eSession) DialGroup(_ context.Context, group string, targets []string, video bool,
 	_ zerolog.Logger) (bridge.OutboundLeg, error) {

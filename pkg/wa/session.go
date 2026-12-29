@@ -51,6 +51,7 @@ type Session struct {
 	calls  map[string]*incoming // incoming call ID → the call meowcaller surfaced, until it ends
 	// running is each group's last call, until WhatsApp says that it ended (noteRunning).
 	running map[types.JID]runningCall
+	over    map[types.JID]chan struct{} // GroupCallOver's, by group; closed as its call leaves running
 }
 
 // offered is what admit needs of an offer and meowcaller does not say.
@@ -123,7 +124,8 @@ func Observe(cli *whatsmeow.Client, log zerolog.Logger) *Session {
 // registered on cli; signalling is the level of the signalling lines.
 func newSession(cli *whatsmeow.Client, log zerolog.Logger, signalling zerolog.Level) *Session {
 	s := &Session{WA: cli, log: log, signalling: signalling, offers: make(map[string]offered),
-		calls: make(map[string]*incoming), running: make(map[types.JID]runningCall)}
+		calls: make(map[string]*incoming), running: make(map[types.JID]runningCall),
+		over: make(map[types.JID]chan struct{})}
 	cli.AddEventHandler(s.preHandle)
 	return s
 }

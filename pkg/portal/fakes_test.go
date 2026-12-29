@@ -568,6 +568,7 @@ type fakeSession struct {
 	targetsErr   error
 	rosterReads  atomic.Int32
 	offering     func(offering func(callID string)) // runs in Dial, if set
+	over         chan struct{}                      // GroupCallOver's
 }
 
 func newFakeSession() *fakeSession { return &fakeSession{legs: make(chan *fakeLeg, 8)} }
@@ -605,6 +606,8 @@ func (s *fakeSession) DialGroup(_ context.Context, group string, targets []strin
 	s.legs <- leg
 	return leg, nil
 }
+
+func (s *fakeSession) GroupCallOver(context.Context, string) <-chan struct{} { return s.over }
 
 func (s *fakeSession) IsGroupCall(targets []string) bool { return len(targets) != 1 }
 

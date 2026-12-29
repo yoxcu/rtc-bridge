@@ -227,6 +227,8 @@ type Outcome struct {
 	// membership, if the call ended before anyone came back, whatever ended it (hold.go):
 	// their client may still rejoin by itself.
 	Lost time.Time
+	// HungUp: the last human left the answered call on purpose, or left the room.
+	HungUp bool
 	// Err is set for Failed, for an inbound Declined when sending the reject failed, and for
 	// a Missed that did not ring (NotRung).
 	Err error

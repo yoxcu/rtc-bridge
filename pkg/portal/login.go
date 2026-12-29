@@ -32,8 +32,12 @@ type GroupSession interface {
 	Session
 	// GroupCallTargets are the members a call to group rings, read once at the command.
 	GroupCallTargets(ctx context.Context, group string) ([]string, error)
-	// DialGroup calls targets, GroupCallTargets' answer for group, at the answer.
+	// DialGroup calls targets, GroupCallTargets' answer for group, at the answer. Without
+	// targets it only goes into the call that runs in group, and never rings anybody.
 	DialGroup(ctx context.Context, group string, targets []string, video bool, log zerolog.Logger) (bridge.OutboundLeg, error)
+	// GroupCallOver is closed once no call runs in group any more, whether we are in it or
+	// not; nil if none is known to run now. ctx ends the watch.
+	GroupCallOver(ctx context.Context, group string) <-chan struct{}
 	// IsGroupCall reports whether DialGroup places a group call to targets, not a 1:1 call.
 	IsGroupCall(targets []string) bool
 	MaxGroupTargets() int // the most targets DialGroup can call

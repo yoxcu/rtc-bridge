@@ -90,6 +90,7 @@ func (r *callState) release(now time.Time) {
 func (r *callState) hungUp() {
 	r.release(time.Now())
 	r.out.Lost = time.Time{}
+	r.out.HungUp = r.out.Result == ""
 	r.end(Answered, reasonEveryoneLeft, nil)
 }
 

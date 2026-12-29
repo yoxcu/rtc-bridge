@@ -1044,6 +1044,22 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     call, though one could join its running call. The button and `!wa call` give the same notice, which does not say that the
     call has ended.
   - **Redundant, kept:** `Session.offers` also holds a call's group, but `admit` consumes it, and it is about one offer's age and kind.
+- **D91 — the room keeps showing a group call that goes on without you** (2026-12-29). After you hung up in Element, all our
+  memberships went, and Element showed the call as ended while the others were still in it. Now the bot joins the room's call
+  again with a membership alone, no media, as the ring pulse does (`Hub.keepCall`), and leaves when WhatsApp's call is over.
+  - **The hangup means the same:** we leave WhatsApp's call at once. Only the room still shows it.
+  - **The end:** WhatsApp sends `group_call_ended` also after we left (seen in every logged case, up to 21 s later). In case we
+    miss it, the server is asked every 5 min (`Session.GroupCallOver`, the lobby query of D90), and after `MaxCallDuration`
+    the bot leaves anyway. The sweep's marker and the delayed leave work as for any membership of ours.
+  - **Joining it is a press without a ring:** Element Call rings only if nobody is in the call when it joins (js-sdk), so
+    `awaitPress` does not wait for the ring notification then. Such a join only ever goes into the running call (`DialGroup`
+    without targets): if that is over, nobody is called, and the notice says so.
+  - **Not after a lost connection:** your client may rejoin by itself, also without a ring, and nothing would tell that from a join of
+    yours (D83). The room shows the call as ended then, and a press goes back in, as before.
+  - **The bot's tile** has no media until we are back in WhatsApp's call: Element Call shows it as waiting for media. Element Call
+    does not close by itself in a group's room, so the membership does not hold it open.
+  - **Only calls you were in.** Showing one that others started and you never joined would need another trigger, not another
+    mechanism; not done.
 
 **SG5 (1:1 Signal calls inside a mautrix-signal fork), step 1 of 3: the neutral hub, 2026-12-25. Built on `sg5`; the
 Signal fork itself is step 2, below.** Numbers SD… are the Signal plans' (`docs/research/sg*-plan.md`).

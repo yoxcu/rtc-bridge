@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +28,7 @@ type joiner struct {
 	err error
 	// placing runs while a new call is being placed: after its offer, before we have it.
 	placing func()
+	checks  atomic.Int32
 }
 
 func (j *joiner) JoinGroupCall(ctx context.Context, callID string, creator types.JID) (*meowcaller.Call, error) {
@@ -44,6 +46,11 @@ func (j *joiner) GroupCallWithOptions(ctx context.Context, targets []string, opt
 		j.placing()
 	}
 	return call, err
+}
+
+func (j *joiner) CheckGroupCall(ctx context.Context, callID string, creator types.JID) error {
+	j.checks.Add(1)
+	return j.dialer.CheckGroupCall(ctx, callID, creator)
 }
 
 func (j *joiner) take() (got []string) { got, j.got = j.got, nil; return got }

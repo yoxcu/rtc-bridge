@@ -21,12 +21,13 @@ import (
 // dial by its size, the masking of meowcaller's errors, and what a Leg reads from a
 // call's group roster; the people of such a call are people.go's.
 
-// dialer is what Dial, DialGroup and GroupCallTargets use of meowcaller's client (an
+// dialer is what Dial, DialGroup, GroupCallOver and GroupCallTargets use of meowcaller's client (an
 // interface so the dispatch is testable without a live session).
 type dialer interface {
 	CallWithOptions(ctx context.Context, target string, opts meowcaller.CallOptions) (*meowcaller.Call, error)
 	GroupCallWithOptions(ctx context.Context, targets []string, opts meowcaller.GroupCallOptions) (*meowcaller.Call, error)
 	JoinGroupCall(ctx context.Context, callID string, creator types.JID) (*meowcaller.Call, error)
+	CheckGroupCall(ctx context.Context, callID string, creator types.JID) error
 	GroupCallTargets(ctx context.Context, groupID string) ([]types.JID, error)
 }
 
@@ -65,7 +66,8 @@ func IsGroupCall(targets []types.JID) bool { return len(targets) != 1 }
 // (m8-plan D51, m8b-plan 4.1): a single target gets Dial's 1:1 call; any other count one
 // group call bound to group, which meowcaller places for 2 to MaxGroupCallTargets
 // targets and refuses otherwise, with its own errors through the masking error (the
-// bridge checks the roster against MaxGroupCallTargets before it rings). A group call's
+// bridge checks the roster against MaxGroupCallTargets before it rings). Without targets
+// it only goes into a running call: errNoRunningCall if there is none. A group call's
 // Leg closes Accepted at the first sign of a member's join (D59: an <accept>, a
 // connected member in the roster, or media). Either call's Leg has People (people.go).
 // Errors are masked as Dial's.
@@ -80,7 +82,10 @@ func (s *Session) DialGroup(ctx context.Context, group types.JID, targets []type
 		if !errors.Is(err, meowcaller.ErrGroupCallOver) {
 			return leg, err
 		}
-		log.Info().Str("call_id", known.callID).Msg("the group's last call is over: placing a new one")
+		log.Info().Str("call_id", known.callID).Msg("the group's last call is over")
+	}
+	if len(targets) == 0 {
+		return nil, errNoRunningCall
 	}
 	ids := make([]string, len(targets))
 	for i, t := range targets {
@@ -104,6 +109,55 @@ func (s *Session) DialGroup(ctx context.Context, group types.JID, targets []type
 		return nil, fmt.Errorf("place group call: %w", err)
 	}
 	return leg, nil
+}
+
+// errNoRunningCall is DialGroup's without targets.
+var errNoRunningCall = errors.New("the group's call is over. Nobody was called")
+
+// groupCallCheck is how often GroupCallOver asks WhatsApp whether the call still runs.
+const groupCallCheck = 5 * time.Minute
+
+// GroupCallOver is closed once no call runs in group any more; nil if we know of none now.
+// WhatsApp tells us of the end also after we left the call. In case we miss that, it is asked
+// now and then, until ctx ends.
+func (s *Session) GroupCallOver(ctx context.Context, group types.JID) <-chan struct{} {
+	return s.groupCallOver(ctx, group, groupCallCheck)
+}
+
+func (s *Session) groupCallOver(ctx context.Context, group types.JID, every time.Duration) <-chan struct{} {
+	group = group.ToNonAD()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.running[group]; !ok {
+		return nil
+	}
+	over := s.over[group]
+	if over == nil {
+		over = make(chan struct{})
+		s.over[group] = over
+	}
+	go func() {
+		tick := time.NewTicker(every)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-over:
+				return
+			case <-tick.C:
+			}
+			known := s.runningIn(group)
+			if known.callID == "" {
+				continue // it ends right now
+			}
+			if err := s.dial.CheckGroupCall(ctx, known.callID, known.creator); errors.Is(err, meowcaller.ErrGroupCallOver) {
+				s.log.Info().Str("call_id", known.callID).Msg("the group call is over, WhatsApp says")
+				s.forgetRunning(known.callID)
+			}
+		}
+	}()
+	return over
 }
 
 // runningCall is what it takes to go into a group call.
@@ -154,6 +208,10 @@ func (s *Session) forgetRunning(callID string) {
 	for group, c := range s.running {
 		if c.callID == callID {
 			delete(s.running, group)
+			if over := s.over[group]; over != nil {
+				close(over)
+				delete(s.over, group)
+			}
 		}
 	}
 }

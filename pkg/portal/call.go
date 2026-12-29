@@ -160,7 +160,10 @@ func (h *Hub) runInbound(l *login, room Room, c *activeCall, leg bridge.InboundL
 	defer l.wg.Done()
 	pr := &portalRoom{h: h, l: l, room: room, people: people, log: log, record: c.record}
 	var out bridge.Outcome
-	defer func() { h.callOver(l, room, c, nil, h.belongsUntil(out)) }()
+	defer func() {
+		h.keepCall(l, room, video, out, log)
+		h.callOver(l, room, c, nil, h.belongsUntil(out))
+	}()
 	defer pr.unmarkCall()
 	o := h.callOptions(room.label(l.ctx, l.sess), video, log)
 	o.RingFirst = room.Group
@@ -289,9 +292,10 @@ func (h *Hub) trigger(ctx context.Context, evt *event.Event, room Room, login Lo
 	if room.Group {
 		wctx, stop := context.WithCancel(l.ctx)
 		p.stopWait = stop
+		runs := h.kept[room.ID] != nil
 		h.mu.Unlock()
 		log = log.With().Str("peer_jid", l.sess.LogPeer(ctx, room.Peer)).Logger()
-		go h.awaitPress(wctx, l, room, p, s, log)
+		go h.awaitPress(wctx, l, room, p, runs, s, log)
 		return
 	}
 	c := &activeCall{events: make(chan *event.Event, eventBuffer)}
@@ -311,7 +315,10 @@ func (h *Hub) trigger(ctx context.Context, evt *event.Event, room Room, login Lo
 // else tells the two apart. Meanwhile it reads whom to call, off the events' goroutine, which
 // may refuse it at once. Neither the room nor the login's gate is taken before the call is
 // placed: a rejoin costs no other call anything. ctx ends with the wait (p.stopWait).
-func (h *Hub) awaitPress(ctx context.Context, l *login, room Room, p *pending, s callSetting, log zerolog.Logger) {
+//
+// With runs you joined a call that we keep in the room (keepCall): Element Call rings for
+// nobody then, so there is no wait, and we only go into that call, never call the group anew.
+func (h *Hub) awaitPress(ctx context.Context, l *login, room Room, p *pending, runs bool, s callSetting, log zerolog.Logger) {
 	defer l.wg.Done()
 	defer guard.Recover(log, func() {
 		h.mu.Lock()
@@ -319,7 +326,7 @@ func (h *Hub) awaitPress(ctx context.Context, l *login, room Room, p *pending, s
 		h.endPending(p)
 	})
 	targets, _, refusal := h.groupTargets(ctx, room, l, p.key, log)
-	if refusal.kind == "" {
+	if refusal.kind == "" && !runs {
 		select {
 		case <-p.notified:
 		case <-ctx.Done():
@@ -348,12 +355,15 @@ func (h *Hub) awaitPress(ctx context.Context, l *login, room Room, p *pending, s
 		h.refuseTrigger(l.ctx, room, p, refusal, log)
 		return
 	}
+	if runs && p.notification == "" { // with one, your client saw no call: a press
+		targets = nil
+	}
 	c := &activeCall{events: make(chan *event.Event, eventBuffer)}
 	rs.call = c
 	l.wg.Add(1)
 	h.mu.Unlock()
 	video, people := h.videoModes(room, s.limit(bridge.OutgoingVideo(rtc.IntentVideo)))
-	log = log.With().Stringer("people_video_mode", people).Int("members", len(targets)).Logger()
+	log = log.With().Stringer("people_video_mode", people).Int("members", len(targets)).Bool("only_running", runs && targets == nil).Logger()
 	log.Info().Stringer("setting", s).Stringer("video_mode", video).
 		Msg("outbound trigger: calling the group on " + h.net.Name)
 	go h.runOutbound(l, room, c, p, targets, video, people, log)
@@ -385,7 +395,10 @@ func (h *Hub) runOutbound(l *login, room Room, c *activeCall, p *pending, target
 	defer guard.Recover(log, nil)
 	defer l.wg.Done()
 	var out bridge.Outcome
-	defer func() { h.callOver(l, room, c, p, h.belongsUntil(out)) }()
+	defer func() {
+		h.keepCall(l, room, video, out, log)
+		h.callOver(l, room, c, p, h.belongsUntil(out))
+	}()
 	ctx := l.ctx
 	var pulses sync.WaitGroup
 	pctx, stopPulse := context.WithCancel(ctx)
@@ -537,6 +550,7 @@ func (r *portalRoom) JoinCall(ctx context.Context, video bridge.VideoMode) (brid
 			return nil, err
 		}
 	}
+	r.h.dropKept(r.room.ID)
 	if err := r.h.ensurePowerLevels(ctx, r.room, r.log); err != nil {
 		return nil, fmt.Errorf("allowing calls in the portal: %w", err)
 	}
