@@ -819,6 +819,7 @@ func TestWithPeople(t *testing.T) {
 			if err := json.Unmarshal(body, &join); err != nil {
 				t.Error(err)
 			}
+			delete(join, "created_ts") // to this server the membership is always there: a renewal
 			sent = append(sent, []any{r.URL.Path, join})
 		} else if strings.HasSuffix(r.URL.Path, "/delayed_events/d1/send") {
 			sent = append(sent, "leave")

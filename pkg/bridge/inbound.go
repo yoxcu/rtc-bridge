@@ -164,7 +164,7 @@ func (in *inbound) endNotice() (kind, text string) {
 	case in.leg.EndReason() == AnsweredElsewhere:
 		return "answered_elsewhere", fmt.Sprintf("%s call from %s answered on another device", in.o.Network.Name, in.o.Peer)
 	case in.answered():
-		return "end_answered", fmt.Sprintf("%s call from %s %s", in.o.Network.Name, in.o.Peer, in.endedAfter())
+		return in.endAnswered("from")
 	case errors.As(in.out.Err, &why):
 		return "not_rung", fmt.Sprintf("Incoming %s call from %s. Use the %s app to answer: %s", in.o.Network.Name, in.o.Peer,
 			in.o.Network.Name, why)

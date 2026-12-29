@@ -50,7 +50,7 @@ func TestPanicEndsTheRun(t *testing.T) {
 	})
 	t.Run("in the teardown", func(t *testing.T) {
 		o := options()
-		o.BeforeTeardown = func(Outcome) { panic("boom") }
+		o.BeforeLeave = func(Outcome) bool { panic("boom") }
 		r := ringing(t, o)
 		r.accept(t)
 		r.wa.end("hung up by the peer")

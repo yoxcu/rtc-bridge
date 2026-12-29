@@ -1,11 +1,17 @@
 package portal
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
+	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/id"
+
+	"github.com/yoxcu/rtc-bridge/pkg/bridge"
 	"github.com/yoxcu/rtc-bridge/pkg/matrix/rtc"
 )
 
@@ -40,6 +46,32 @@ func (e *env) shown() bool {
 	return len(e.hs.content(roomG, rtc.CallMemberType, rtc.StateKey(bot, BotDevice, "10"))) > 0
 }
 
+// left counts how often the room saw the bot leave roomG's call.
+func (e *env) left() (n int) {
+	for _, r := range e.hs.stateSent(roomG, rtc.CallMemberType) {
+		if r.User == bot && len(r.Body) == 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// lastNotice is the bot's latest notice in roomG.
+func (e *env) lastNotice() string {
+	if ns := e.hs.notices(roomG, bot); len(ns) > 0 {
+		return ns[len(ns)-1]
+	}
+	return ""
+}
+
+func wantStillRuns(t *testing.T, got string) {
+	t.Helper()
+	if !strings.HasPrefix(got, "You left the WhatsApp call to "+groupName+" after 0:0") ||
+		!strings.HasSuffix(got, ". It is still running: join this room's call to get back in.") {
+		t.Errorf("notice %q", got)
+	}
+}
+
 // The room shows your group call until it is over (D91), rings nobody for it, and takes a
 // restart's marker along.
 func TestKeptCall(t *testing.T) {
@@ -47,11 +79,15 @@ func TestKeptCall(t *testing.T) {
 	if ms := e.kv.markers(t); !e.shown() || len(ms) != 1 || ms[0].User != bot {
 		t.Errorf("shown %v, markers %v", e.shown(), ms)
 	}
-	if n := e.rings(); n != 0 {
-		t.Errorf("%d rings", n)
+	if n := e.rings(); n != 0 || e.left() != 0 {
+		t.Errorf("%d rings, left %d times", n, e.left())
 	}
+	wantStillRuns(t, e.lastNotice())
 	close(e.sess.over)
 	waitFor(t, "the bot to leave", func() bool { return !e.shown() && len(e.kv.markers(t)) == 0 })
+	if n := len(e.hs.notices(roomG, bot)); n != 1 {
+		t.Errorf("%d notices, want none for the call's end", n)
+	}
 	e.ownerJoins(roomG) // without a ring notification: your client's own rejoin
 	if got := e.botNotices(t, 2)[1]; got != noticeRejoined("!wa").text {
 		t.Errorf("notice %q", got)
@@ -63,7 +99,8 @@ func TestKeptCall(t *testing.T) {
 }
 
 // Joining the kept call goes into the running call without a ring notification, and only
-// there: no members to call. Leaving again keeps it again.
+// there: no members to call. Leaving again keeps it again, and the room never sees the bot leave
+// in between.
 func TestKeptCallJoined(t *testing.T) {
 	e := newKeptEnv(t)
 	for range 2 {
@@ -80,16 +117,79 @@ func TestKeptCallJoined(t *testing.T) {
 		e.ownerLeaves(roomG)
 		e.waitCallOver(roomG)
 		e.ghostJoined(t) // kept again
-		if ms := e.kv.markers(t); !e.shown() || len(ms) != 1 {
-			t.Errorf("shown %v, markers %v", e.shown(), ms)
+		if ms := e.kv.markers(t); !e.shown() || e.left() != 0 || len(ms) != 1 {
+			t.Errorf("shown %v, left %d times, markers %v", e.shown(), e.left(), ms)
 		}
+		wantStillRuns(t, e.lastNotice())
 	}
 	e.sess.dialErr = errors.New("the call is over")
 	e.ownerJoins(roomG)
 	e.ghostJoined(t)
 	e.waitCallOver(roomG)
-	if got := e.hs.notices(roomG, bot); e.shown() || !strings.Contains(got[len(got)-1], "the call is over") {
-		t.Errorf("shown %v, notices %q", e.shown(), got)
+	if got := e.lastNotice(); e.shown() || len(e.kv.markers(t)) != 0 || !strings.Contains(got, "the call is over") {
+		t.Errorf("shown %v, markers %v, notice %q", e.shown(), e.kv.markers(t), got)
+	}
+}
+
+// failJoins makes our joins fail from now on, after the membership was handed over.
+func (e *env) failJoins() {
+	e.h.join = func(context.Context, *mautrix.Client, id.RoomID, joinOptions, zerolog.Logger) (bridge.MatrixCall, error) {
+		return nil, errors.New("no room for you")
+	}
+}
+
+// A join that fails after the handover does not leave the bot in the room's call: neither when
+// the call is to be kept, which then ends like any other, nor when you go back in.
+func TestKeptCallJoinFails(t *testing.T) {
+	e := newGroupEnv(t, groupCalls(true), false)
+	e.sess.over = make(chan struct{})
+	e.ownerPresses(roomG, rtc.IntentVideo)
+	e.ghostJoined(t)
+	e.dialled(t).accept()
+	waitFor(t, "the answer", func() bool { return e.logs.line("the callee accepted the WhatsApp call") != nil })
+	e.failJoins()
+	e.ownerLeaves(roomG)
+	e.waitCallOver(roomG)
+	if got := e.lastNotice(); e.shown() || len(e.kv.markers(t)) != 0 || !strings.HasSuffix(got, ". "+groupLeaveHint) {
+		t.Errorf("not kept: shown %v, markers %v, notice %q", e.shown(), e.kv.markers(t), got)
+	}
+
+	e = newKeptEnv(t)
+	e.failJoins()
+	e.ownerJoins(roomG)
+	waitFor(t, "the failure", func() bool { return strings.Contains(e.lastNotice(), "no room for you") })
+	e.waitCallOver(roomG)
+	if e.shown() || len(e.kv.markers(t)) != 0 || e.sess.dials.Load() != 1 {
+		t.Errorf("going back: shown %v, markers %v, %d dials", e.shown(), e.kv.markers(t), e.sess.dials.Load())
+	}
+}
+
+// A kept call that is just leaving is not taken over: the next join waits for the leave, which
+// would otherwise clear it.
+func TestKeptCallLeaving(t *testing.T) {
+	leave := make(chan struct{})
+	e := newGroupEnv(t, groupCalls(true), false)
+	e.sess.over = make(chan struct{})
+	e.pressAndHangUp(t)
+	k := e.ghostJoined(t)
+	k.mu.Lock()
+	k.hangup = func() { <-leave }
+	k.mu.Unlock()
+	close(e.sess.over)
+	waitFor(t, "the bot's leave to begin", func() bool {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		return !k.hungUpAt.IsZero()
+	})
+	e.ownerJoins(roomG)
+	time.Sleep(50 * time.Millisecond)
+	if len(e.calls) != 0 {
+		t.Error("joined before the bot had left")
+	}
+	close(leave)
+	e.ghostJoined(t)
+	if ms := e.kv.markers(t); !e.shown() || len(ms) != 1 {
+		t.Errorf("shown %v, markers %v", e.shown(), ms)
 	}
 }
 

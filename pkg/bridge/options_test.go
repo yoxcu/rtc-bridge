@@ -274,8 +274,8 @@ func TestOnAnswered(t *testing.T) {
 	}
 }
 
-// BeforeTeardown runs once with the decided outcome, before either leg is hung up.
-func TestBeforeTeardown(t *testing.T) {
+// BeforeLeave runs once with the decided outcome, between the two hangups.
+func TestBeforeLeave(t *testing.T) {
 	dialled := func(r *run, o CallOptions) {
 		r.dialOut(o, nil, nil)
 		r.rang(t)
@@ -320,11 +320,12 @@ func TestBeforeTeardown(t *testing.T) {
 			var seen []Outcome
 			var waAtHook, mxAtHook []string
 			o := options()
-			o.BeforeTeardown = func(out Outcome) {
+			o.BeforeLeave = func(out Outcome) bool {
 				mu.Lock()
 				defer mu.Unlock()
 				seen = append(seen, out)
 				waAtHook, mxAtHook = r.wa.calls(), r.call.hungUp()
+				return false
 			}
 			c.run(r, o)
 			out := r.wait(t)
@@ -332,13 +333,13 @@ func TestBeforeTeardown(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			if len(seen) != 1 || seen[0].Result != c.res || seen[0].Reason != out.Reason || seen[0].Ended.IsZero() {
-				t.Fatalf("BeforeTeardown got %+v, the call returned %+v", seen, out)
+				t.Fatalf("BeforeLeave got %+v, the call returned %+v", seen, out)
 			}
 			hungUp := func(calls []string) bool {
 				return slices.ContainsFunc(calls, func(s string) bool { return strings.HasPrefix(s, "hangup") })
 			}
-			if hungUp(waAtHook) || len(mxAtHook) != 0 {
-				t.Errorf("legs hung up before BeforeTeardown: wa %q, matrix %q", waAtHook, mxAtHook)
+			if hungUp(waAtHook) != c.waHung || len(mxAtHook) != 0 {
+				t.Errorf("at BeforeLeave: wa %q (hung up: want %v), matrix %q (want none)", waAtHook, c.waHung, mxAtHook)
 			}
 			if got := hungUp(r.wa.calls()); got != c.waHung {
 				t.Errorf("WhatsApp hung up: %v, want %v (calls %q)", got, c.waHung, r.wa.calls())
@@ -541,4 +542,17 @@ func TestCallOverLine(t *testing.T) {
 		}
 		num(t, line, "lk_packets")
 	})
+}
+
+// BeforeLeave's answer makes the end notice say that the call goes on.
+func TestGoesOnNotice(t *testing.T) {
+	r, o := newRun(), options()
+	o.BeforeLeave = func(Outcome) bool { return true }
+	r.start(o)
+	r.rang(t)
+	r.events <- joined(alice, key1)
+	waitFor(t, "answer", func() bool { return slices.Contains(r.wa.calls(), "answer") })
+	r.events <- left(alice, key1)
+	r.wait(t)
+	checkNotices(t, r, "You left the WhatsApp call from Alice (+491) after 0:00. It is still running: join this room's call to get back in.")
 }

@@ -160,16 +160,13 @@ func (h *Hub) runInbound(l *login, room Room, c *activeCall, leg bridge.InboundL
 	defer l.wg.Done()
 	pr := &portalRoom{h: h, l: l, room: room, people: people, log: log, record: c.record}
 	var out bridge.Outcome
-	defer func() {
-		h.keepCall(l, room, video, out, log)
-		h.callOver(l, room, c, nil, h.belongsUntil(out))
-	}()
+	defer func() { h.callOver(l, room, c, nil, h.belongsUntil(out)) }()
 	defer pr.unmarkCall()
 	o := h.callOptions(room.label(l.ctx, l.sess), video, log)
 	o.RingFirst = room.Group
-	o.BeforeTeardown = func(out bridge.Outcome) {
+	o.BeforeLeave = func(out bridge.Outcome) bool {
 		if !out.Answered.IsZero() {
-			return
+			return h.keepCall(pr, video, out)
 		}
 		h.mu.Lock()
 		h.endBridged(c)
@@ -179,6 +176,7 @@ func (h *Hub) runInbound(l *login, room Room, c *activeCall, leg bridge.InboundL
 				e.EndLocally("no longer offered here")
 			}
 		}
+		return false
 	}
 	out = bridge.RunInbound(l.ctx, leg, pr, c.events, o)
 }
@@ -395,10 +393,7 @@ func (h *Hub) runOutbound(l *login, room Room, c *activeCall, p *pending, target
 	defer guard.Recover(log, nil)
 	defer l.wg.Done()
 	var out bridge.Outcome
-	defer func() {
-		h.keepCall(l, room, video, out, log)
-		h.callOver(l, room, c, p, h.belongsUntil(out))
-	}()
+	defer func() { h.callOver(l, room, c, p, h.belongsUntil(out)) }()
 	ctx := l.ctx
 	var pulses sync.WaitGroup
 	pctx, stopPulse := context.WithCancel(ctx)
@@ -408,6 +403,7 @@ func (h *Hub) runOutbound(l *login, room Room, c *activeCall, p *pending, target
 	o.NoRing = p != nil
 	pr := &portalRoom{h: h, l: l, room: room, people: people, log: log}
 	defer pr.unmarkCall() // before pulses.Wait, which may take the pulse's whole length
+	o.BeforeLeave = func(out bridge.Outcome) bool { return h.keepCall(pr, video, out) }
 	if h.cfg.RingRecipientWorkaround && p != nil && !room.Group {
 		o.OnAnswered = func() {
 			pulses.Go(func() { h.pulse(pctx, l, room, log) })
@@ -415,7 +411,7 @@ func (h *Hub) runOutbound(l *login, room Room, c *activeCall, p *pending, target
 		// (a): the bot's decline before the ghost leaves, so Element Call shows
 		// "declined" whoever it rings; the ghost's too while it never joined (its join
 		// would have been the answer, m5-plan §4.5).
-		o.BeforeTeardown = func(out bridge.Outcome) {
+		o.BeforeLeave = func(out bridge.Outcome) bool {
 			switch out.Result {
 			case bridge.Declined, bridge.Missed, bridge.Failed:
 				users := []id.UserID{h.d.Bot}
@@ -427,6 +423,7 @@ func (h *Hub) runOutbound(l *login, room Room, c *activeCall, p *pending, target
 					Msg("declining the ring notification")
 				h.requestDecline(context.WithoutCancel(ctx), p, true, users...)
 			}
+			return false
 		}
 	}
 	dial := func(ctx context.Context, video bool) (bridge.OutboundLeg, error) {
@@ -503,9 +500,12 @@ type portalRoom struct {
 	log    zerolog.Logger
 	// record is Hub.bridged's of the incoming call this is for; nil for a call from Matrix.
 	record *bridgedCall
-	// unmark drops the identity's sweep marker; set once JoinCall succeeded, run by
-	// unmarkCall after the core hung the call up. Only the call's goroutine touches it.
+	// call is the joined call, and unmark drops the identity's sweep marker; both set once
+	// JoinCall succeeded. unmarkCall runs unmark after the core hung the call up. Only the
+	// call's goroutine touches them, and kept: the room keeps showing the group call (keepCall).
+	call   bridge.MatrixCall
 	unmark func()
+	kept   bool
 
 	mu     sync.Mutex
 	ghosts map[id.UserID]bool // the ghosts joinPerson has in the call, or joining it
@@ -516,10 +516,10 @@ var _ bridge.MatrixRoom = (*portalRoom)(nil)
 // Notice posts the core's end notice (the portal's calls have no start notice). In a group
 // portal it says to leave the Element call, which Element Call never does by itself there
 // and which makes the next `!wa call` refuse and the call button do nothing (m8-plan D55, D50); not if we never
-// joined that call, so nobody was rung there. An incoming call that is offered again does not
+// joined that call, so nobody was rung there, nor if the group call goes on and the room shows it. An incoming call that is offered again does not
 // repeat its last notice.
 func (r *portalRoom) Notice(ctx context.Context, text string) error {
-	if r.room.Group && r.unmark != nil {
+	if r.room.Group && r.unmark != nil && !r.kept {
 		text += ". " + groupLeaveHint
 	}
 	if r.record != nil && r.record.notice == text {
@@ -543,14 +543,14 @@ const groupLeaveHint = "If you are still in the Element call, leave it."
 // the power levels; a group portal also until its next info sync, m8-plan D57), then
 // joins as the identity's call device for the room's callers, so a failure of either
 // ends the call as failed with the identity's notice. For an incoming group call that may
-// not ring now (mayRing) it does neither, so the bot does not show up in your call.
+// not ring now (mayRing) it does neither, so the bot does not show up in your call. It takes
+// the kept call's place, if there is one.
 func (r *portalRoom) JoinCall(ctx context.Context, video bridge.VideoMode) (bridge.MatrixCall, error) {
 	if r.record != nil && r.room.Group {
 		if err := r.mayRing(ctx); err != nil {
 			return nil, err
 		}
 	}
-	r.h.dropKept(r.room.ID)
 	if err := r.h.ensurePowerLevels(ctx, r.room, r.log); err != nil {
 		return nil, fmt.Errorf("allowing calls in the portal: %w", err)
 	}
@@ -559,8 +559,15 @@ func (r *portalRoom) JoinCall(ctx context.Context, video bridge.VideoMode) (brid
 	if r.room.Group {
 		o.people, o.peopleVideo = r.joinPerson, r.people
 	}
+	k := r.h.takeKept(r.room.ID)
 	call, unmark, err := r.h.joinCall(ctx, r.l, r.room.ID, user, device, o, r.log)
-	r.unmark = unmark
+	if k != nil {
+		if err != nil {
+			r.h.endHandedOver(marker{Room: r.room.ID, User: user, Device: device}, r.log)
+		}
+		k.unmark()
+	}
+	r.call, r.unmark = call, unmark
 	return call, err
 }
 

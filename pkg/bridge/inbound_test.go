@@ -227,6 +227,7 @@ func (c *fakeCall) Play(src media.Source) {
 	c.playing = src
 }
 func (c *fakeCall) AudioOut() media.Source { return c.out }
+func (c *fakeCall) HandOver()              {}
 func (c *fakeCall) Hangup(reason string) {
 	c.mu.Lock()
 	c.hangups = append(c.hangups, reason)

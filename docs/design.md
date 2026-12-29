@@ -582,7 +582,8 @@ leg per call (G2, §3).
   dial timeout.
 - **D54 — group facts come from whatsmeow's events in `preHandle`**, never from a meowcaller change.
 - **D55 — labels:** the bot posts the notices; a group call is named by the portal's name, never by a person; its end
-  notice adds "If you are still in the Element call, leave it." (Element Call does not leave by itself in groups).
+  notice adds "If you are still in the Element call, leave it." (Element Call does not leave by itself in groups), unless
+  the call goes on and the room keeps showing it (D91).
 - **D56 — the log rule for groups.** `Session.LogJID` masks a group JID and any unknown server; meowcaller takes it
   as its JID formatter (clone commit S1c) and picks a member's LID first (S1d); meowcaller's dial errors reach logs
   and notices through one masking error, a failed Matrix request's (its URL names the ghost) through
@@ -1045,17 +1046,32 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     call has ended.
   - **Redundant, kept:** `Session.offers` also holds a call's group, but `admit` consumes it, and it is about one offer's age and kind.
 - **D91 — the room keeps showing a group call that goes on without you** (2026-12-29). After you hung up in Element, all our
-  memberships went, and Element showed the call as ended while the others were still in it. Now the bot joins the room's call
-  again with a membership alone, no media, as the ring pulse does (`Hub.keepCall`), and leaves when WhatsApp's call is over.
+  memberships went, and Element showed the call as ended while the others were still in it. Now the bot stays in the room's
+  call with a membership alone, no media, as the ring pulse does (`Hub.keepCall`), and leaves when WhatsApp's call is over.
   - **The hangup means the same:** we leave WhatsApp's call at once. Only the room still shows it.
+  - **One membership throughout** (after the first live test, where the bot visibly left and came back). All our calls in a room
+    have the same state key, so the next one takes the membership over: `MatrixCall.HandOver` stops the old keep-alive and cancels
+    its delayed leave, and the next join overwrites the event. Both ways: the ended call to the kept one
+    (`CallOptions.BeforeLeave`, after WhatsApp's hangup and before the people's tiles go) and the kept one to the call that goes
+    back in (`Hub.takeKept`). The old sweep marker goes after the new one is written. If the new join fails, the membership is
+    emptied at once. Over an existing membership `rtc.Join` writes `created_ts`, as js-sdk's renewals do: Synapse would keep
+    an identical event, and its 4 h would run on from the first call. A kept call that is already leaving is waited for.
+  - **Element Web's call entry in the chat** stays "ongoing" only because of that. It ties the entry (the ring notification) to the
+    room's session: when the last membership goes, it forgets the entry, and for a new session it waits for a notification that
+    references the new membership (`LatestRtcNotificationEventStore`). Joining again after a gap therefore never brought it back,
+    and a new notification would notify everyone and add a second entry.
+  - **The notice** says "You left the WhatsApp call to X after 0:19. It is still running: join this room's call to get back in."
+    It names no button, as clients differ. None follows when the call is really over: the room's call goes away then, and a
+    message about a call that you left yourself would only notify you.
   - **The end:** WhatsApp sends `group_call_ended` also after we left (seen in every logged case, up to 21 s later). In case we
     miss it, the server is asked every 5 min (`Session.GroupCallOver`, the lobby query of D90), and after `MaxCallDuration`
     the bot leaves anyway. The sweep's marker and the delayed leave work as for any membership of ours.
   - **Joining it is a press without a ring:** Element Call rings only if nobody is in the call when it joins (js-sdk), so
     `awaitPress` does not wait for the ring notification then. Such a join only ever goes into the running call (`DialGroup`
     without targets): if that is over, nobody is called, and the notice says so.
-  - **Not after a lost connection:** your client may rejoin by itself, also without a ring, and nothing would tell that from a join of
-    yours (D83). The room shows the call as ended then, and a press goes back in, as before.
+  - **Not after a lost connection, or an end that you did not ask for** (the silence watchdog, an error): your client is often still in
+    the room's call then, and the bot in it would hide that nothing is bridged any more. After a lost connection it may also rejoin by itself, without a ring, and nothing
+    would tell that from a join of yours (D83). The room shows the call as ended then, and a press goes back in, as before.
   - **The bot's tile** has no media until we are back in WhatsApp's call: Element Call shows it as waiting for media. Element Call
     does not close by itself in a group's room, so the membership does not hold it open.
   - **Only calls you were in.** Showing one that others started and you never joined would need another trigger, not another

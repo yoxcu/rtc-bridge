@@ -699,7 +699,7 @@ func TestJoin(t *testing.T) {
 	f := callHS(t)
 	m, tk := startCall(t, f)
 	reqs := f.since(0)
-	if k := keys(reqs); !reflect.DeepEqual(k, []string{list, sched, "PUT " + member,
+	if k := keys(reqs); !reflect.DeepEqual(k, []string{list, sched, "GET " + member, "PUT " + member,
 		"POST " + delays + "d1/restart", "GET " + member}) {
 		t.Fatalf("join order %v", k)
 	}
@@ -707,12 +707,12 @@ func TestJoin(t *testing.T) {
 	if reqs[1].Auth != "Bearer matrix-secret" || len(reqs[1].Query) != 0 {
 		t.Fatalf("schedule: auth %q, query %v", reqs[1].Auth, reqs[1].Query)
 	}
-	if reqs[2].Query.Has("org.matrix.msc4140.delay") {
+	if reqs[3].Query.Has("org.matrix.msc4140.delay") {
 		t.Fatal("join content sent as delayed event")
 	}
-	assertJSON(t, reqs[2].Body, goldenMember)
-	if reqs[3].Auth != "Bearer matrix-secret" {
-		t.Fatalf("restart without token: %q", reqs[3].Auth)
+	assertJSON(t, reqs[3].Body, goldenMember)
+	if reqs[4].Auth != "Bearer matrix-secret" {
+		t.Fatalf("restart without token: %q", reqs[4].Auth)
 	}
 	if m.StateKey() != key {
 		t.Fatalf("state key %q", m.StateKey())
@@ -761,7 +761,7 @@ func TestJoinGivenUp(t *testing.T) {
 	if _, err := join(ctx, f.client(), room, &RoomInfo{Version: "10"}, svc, IntentAudio, zerolog.Nop(), tk.new); !errors.Is(err, context.Canceled) {
 		t.Fatalf("join given up: %v", err)
 	}
-	if k := keys(f.since(0)); !reflect.DeepEqual(k, []string{list, sched, "PUT " + member, "PUT " + member}) {
+	if k := keys(f.since(0)); !reflect.DeepEqual(k, []string{list, sched, "GET " + member, "PUT " + member, "PUT " + member}) {
 		t.Fatalf("requests %v", k)
 	}
 	f.mu.Lock()
@@ -776,7 +776,7 @@ func TestJoinGivenUp(t *testing.T) {
 	if _, err := join(context.Background(), f.client(), room, &RoomInfo{Version: "10"}, svc, IntentAudio, zerolog.Nop(), tk.new); !errors.Is(err, mautrix.MForbidden) {
 		t.Fatalf("refused join: %v", err)
 	}
-	if k := keys(f.since(0)); !reflect.DeepEqual(k, []string{list, sched, "PUT " + member}) {
+	if k := keys(f.since(0)); !reflect.DeepEqual(k, []string{list, sched, "GET " + member, "PUT " + member}) {
 		t.Fatalf("requests of a refused join %v", k)
 	}
 }
@@ -845,7 +845,7 @@ func TestReadBackRejoins(t *testing.T) {
 	f.mu.Unlock()
 	f.fire("old")
 	tick(t, m, tk)
-	if k := keys(f.since(5)); !reflect.DeepEqual(k, []string{"POST " + delays + "d1/restart", "GET " + member, "PUT " + member}) {
+	if k := keys(f.since(6)); !reflect.DeepEqual(k, []string{"POST " + delays + "d1/restart", "GET " + member, "PUT " + member}) {
 		t.Fatalf("recovery %v", k)
 	}
 	assertJSON(t, f.member(), goldenMember)
@@ -888,7 +888,7 @@ func TestRestartNotFoundRejoins(t *testing.T) {
 	m, tk := startCall(t, f)
 	f.fire("d1")
 	tick(t, m, tk)
-	reqs := f.since(5)
+	reqs := f.since(6)
 	if k := keys(reqs); !reflect.DeepEqual(k, []string{"POST " + delays + "d1/restart", sched, "PUT " + member}) {
 		t.Fatalf("recovery %v", k)
 	}
@@ -902,7 +902,7 @@ func TestRestartNotFoundRejoins(t *testing.T) {
 		t.Fatalf("event ID after rejoin %q, want the new join's", m.EventID())
 	}
 	tick(t, m, tk)
-	if k := f.since(8)[0].key(); k != "POST "+delays+"d2/restart" {
+	if k := f.since(9)[0].key(); k != "POST "+delays+"d2/restart" {
 		t.Fatalf("restarted %s, want the new delay", k)
 	}
 	settle(t, m)
@@ -920,7 +920,7 @@ func TestRejoinRetriesNextTick(t *testing.T) {
 	tick(t, m, tk) // no fallback to the query form on 429
 	f.on(sched, f.delayedPUT)
 	tick(t, m, tk) // schedule + join, no restart of a delay we do not have
-	if k := keys(f.since(7)); !reflect.DeepEqual(k, []string{sched, "PUT " + member}) {
+	if k := keys(f.since(8)); !reflect.DeepEqual(k, []string{sched, "PUT " + member}) {
 		t.Fatalf("retry %v", k)
 	}
 	settle(t, m)
@@ -936,7 +936,7 @@ func TestRestartErrorWaitsForTick(t *testing.T) {
 	f.reply("POST "+delays+"d1/restart", 429, errBody("M_LIMIT_EXCEEDED"))
 	tick(t, m, tk)
 	time.Sleep(20 * time.Millisecond)
-	if n := f.count(); n != 6 {
+	if n := f.count(); n != 7 {
 		t.Fatalf("retried without a tick: %v", keys(f.since(0)))
 	}
 	f.reply("POST "+delays+"d1/restart", 200, map[string]any{})
@@ -953,14 +953,14 @@ func TestLeave(t *testing.T) {
 	if err := m.Leave(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if k := keys(f.since(5)); !reflect.DeepEqual(k, []string{"POST " + delays + "d1/send"}) {
+	if k := keys(f.since(6)); !reflect.DeepEqual(k, []string{"POST " + delays + "d1/send"}) {
 		t.Fatalf("leave %v", k)
 	}
 	if f.member() != "{}" {
 		t.Fatalf("membership after leave %q", f.member())
 	}
-	if err := m.Leave(context.Background()); err != nil || f.count() != 6 {
-		t.Fatalf("second Leave: %v, %v", err, keys(f.since(6)))
+	if err := m.Leave(context.Background()); err != nil || f.count() != 7 {
+		t.Fatalf("second Leave: %v, %v", err, keys(f.since(7)))
 	}
 	select {
 	case tk.c <- time.Now():
@@ -976,7 +976,7 @@ func TestLeaveFallback(t *testing.T) {
 	if err := m.Leave(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	reqs := f.since(5)
+	reqs := f.since(6)
 	if k := keys(reqs); !reflect.DeepEqual(k, []string{"POST " + delays + "d1/send", "PUT " + member}) {
 		t.Fatalf("leave %v", k)
 	}
@@ -993,7 +993,7 @@ func TestAbandon(t *testing.T) {
 	if err := m.Abandon(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if k := keys(f.since(5)); !reflect.DeepEqual(k, []string{"POST " + delays + "d1/cancel"}) {
+	if k := keys(f.since(6)); !reflect.DeepEqual(k, []string{"POST " + delays + "d1/cancel"}) {
 		t.Fatalf("abandon %v", k)
 	}
 	assertJSON(t, f.member(), goldenMember)
@@ -1003,8 +1003,8 @@ func TestAbandon(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("%d delayed leaves pending after abandon", n)
 	}
-	if err := m.Leave(context.Background()); err != nil || f.count() != 6 {
-		t.Fatalf("Leave after Abandon: %v, %v", err, keys(f.since(6)))
+	if err := m.Leave(context.Background()); err != nil || f.count() != 7 {
+		t.Fatalf("Leave after Abandon: %v, %v", err, keys(f.since(7)))
 	}
 }
 
@@ -1040,5 +1040,34 @@ func TestGetSFU(t *testing.T) {
 	if _, err := GetSFU(context.Background(), sfu.Client(), f.client(), sfu.URL, room); err == nil ||
 		!strings.Contains(err.Error(), "401") || !strings.Contains(err.Error(), "M_UNAUTHORIZED") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// The next call on the same device takes an abandoned membership over: nobody sees it leave,
+// and the new event starts the expiry again, which an identical join would not (Synapse keeps
+// the old event then).
+func TestJoinTakesOver(t *testing.T) {
+	f := callHS(t)
+	m, _ := startCall(t, f)
+	if err := m.Abandon(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	n, now := f.count(), time.Now().UnixMilli()
+	next, _ := startCall(t, f)
+	if k := keys(f.since(n)); !reflect.DeepEqual(k[:4], []string{list, sched, "GET " + member, "PUT " + member}) {
+		t.Fatalf("requests %v", k)
+	}
+	var sent map[string]any
+	if err := json.Unmarshal([]byte(f.member()), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if ts, _ := sent["created_ts"].(float64); int64(ts) < now {
+		t.Errorf("created_ts %v, want at least %d", sent["created_ts"], now)
+	}
+	delete(sent, "created_ts")
+	raw, _ := json.Marshal(sent)
+	assertJSON(t, string(raw), goldenMember)
+	if err := next.Leave(context.Background()); err != nil || f.member() != "{}" {
+		t.Errorf("leave: %v, membership %q", err, f.member())
 	}
 }

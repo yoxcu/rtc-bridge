@@ -211,6 +211,29 @@ func TestMatrixSupersededAbandons(t *testing.T) {
 	}
 }
 
+// Handed over to our next call in the room: the membership stays, also if our own tile would
+// come or go afterwards, and the hangup ends only the rest. A hidden tile has nothing to hand over.
+func TestMatrixHandOver(t *testing.T) {
+	for _, hidden := range []bool{false, true} {
+		c, _, o := newTestCall(t, nil, nil)
+		want := []string{"abandon", "close"}
+		if hidden {
+			c.own.hide()
+			want = []string{"leave", "close"}
+		}
+		c.HandOver()
+		c.own.hide()
+		if err := c.own.show(); err != nil {
+			t.Error(err)
+		}
+		c.Hangup("over")
+		waitDone(t, c)
+		if got := o.get(); !slices.Equal(got, want) {
+			t.Errorf("hidden %v: %q, want %q", hidden, got, want)
+		}
+	}
+}
+
 // failingMembership is a membership whose leave and abandon get no answer: the error holds
 // the request's URL, and so a ghost's phone number.
 type failingMembership struct{ fakeMembership }

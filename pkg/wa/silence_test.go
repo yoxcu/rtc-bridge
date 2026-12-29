@@ -31,6 +31,7 @@ func (r *tiledRoom) JoinCall(context.Context, bridge.VideoMode) (bridge.MatrixCa
 func (r *tiledRoom) Play(media.Source)                                    {}
 func (r *tiledRoom) AudioOut() media.Source                               { return media.NewMixer() }
 func (r *tiledRoom) Hangup(string)                                        { close(r.done) }
+func (r *tiledRoom) HandOver()                                            {}
 func (r *tiledRoom) Done() <-chan struct{}                                { return r.done }
 func (r *tiledRoom) EndReason() string                                    { return "" }
 func (r *tiledRoom) Self() id.UserID                                      { return "@bot:hs" }

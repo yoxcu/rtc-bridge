@@ -73,6 +73,11 @@ type MatrixCall interface {
 	Lost(identity string) bool
 	Changes() <-chan struct{}
 	Stats() MatrixStats // since the previous call; only the state machine calls it
+	// HandOver leaves our membership in the room as it is, no longer kept alive, for the next
+	// call of the same user and device, which has the same state key: joined right after, it
+	// takes the membership's place and the room never sees us leave. Hangup, still due, then
+	// ends only the rest. If that next join fails, the caller has to end the membership.
+	HandOver()
 }
 
 // MatrixStats are a MatrixCall's counters since the previous Stats.
@@ -432,6 +437,7 @@ type matrixCall struct {
 
 	unreadable sync.Once // hears' warning
 	teardown   sync.Once
+	left       sync.Once // our own membership: left, or handed over
 	done       chan struct{}
 
 	// mu is never held while calling out, so the legs, the stages and pkg/lk may call
@@ -631,23 +637,11 @@ func (c *matrixCall) Hangup(reason string) {
 			c.tiles.stop(reason)
 			defer func() { <-c.tiles.over }()
 		}
-		mem := c.own.end()
-		ctx, cancel := context.WithTimeout(context.Background(), leaveTimeout)
-		defer cancel()
-		switch {
-		case mem == nil: // hidden
-		case c.lk != nil && c.lk.Superseded():
+		superseded := c.lk != nil && c.lk.Superseded()
+		if superseded {
 			c.log.Warn().Msg("another instance with this device took over the call; leaving the membership to it")
-			if err := mem.Abandon(ctx); err != nil {
-				c.log.Error().Err(logid.MaskError(err)).
-					Msg("cancelling our delayed leave failed; when it fires, the other instance rejoins")
-			}
-		default:
-			if err := mem.Leave(ctx); err != nil {
-				c.log.Error().Err(logid.MaskError(err)).Float64("delayed_leave_s", rtc.DelayedLeave.Seconds()).
-					Msg("leaving the MatrixRTC call failed; the delayed leave removes us within delayed_leave_s")
-			}
 		}
+		c.endMembership(superseded)
 		// The cameras' goroutine, then the stages before the room: their ffmpegs are
 		// killed, rotate never writes into a closed camera (which would only drop), and
 		// nothing subscribes a camera of a room being closed.
@@ -664,6 +658,31 @@ func (c *matrixCall) Hangup(reason string) {
 		}
 	})
 	c.finish(reason)
+}
+
+func (c *matrixCall) HandOver() { c.endMembership(true) }
+
+// endMembership leaves our membership, or abandons it to another call or instance with the same
+// state key. Only its first call does anything; there is nothing to end while our own tile is
+// hidden.
+func (c *matrixCall) endMembership(abandon bool) {
+	c.left.Do(func() {
+		mem := c.own.end()
+		if mem == nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), leaveTimeout)
+		defer cancel()
+		if abandon {
+			if err := mem.Abandon(ctx); err != nil {
+				c.log.Error().Err(logid.MaskError(err)).
+					Msg("cancelling our delayed leave failed; if it fires, whoever has the membership now rejoins")
+			}
+		} else if err := mem.Leave(ctx); err != nil {
+			c.log.Error().Err(logid.MaskError(err)).Float64("delayed_leave_s", rtc.DelayedLeave.Seconds()).
+				Msg("leaving the MatrixRTC call failed; the delayed leave removes us within delayed_leave_s")
+		}
+	})
 }
 
 // finish closes Done once; the first reason wins, and a local Hangup's counts as

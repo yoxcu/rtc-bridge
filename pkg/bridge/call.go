@@ -145,10 +145,12 @@ type CallOptions struct {
 	// (inbound: our answer; outbound: the callee's accept), never for a call that was
 	// not; it must not block. May be nil.
 	OnAnswered func()
-	// BeforeTeardown is called once with the outcome, on the call's goroutine, after the
-	// result is decided and before either leg is hung up, so what it sends reaches the
-	// room before our membership leaves; the teardown waits for it. May be nil.
-	BeforeTeardown func(Outcome)
+	// BeforeLeave is called once with the outcome, on the call's goroutine, after the far
+	// leg was hung up and before the Matrix leg is, so what it sends reaches the room
+	// before our membership leaves; the teardown waits for it. It reports whether the far
+	// side's call goes on without us and the room keeps showing it, for the end notice.
+	// May be nil.
+	BeforeLeave func(Outcome) (goesOn bool)
 	// OnStats is called every StatsEvery with the interval's stats, and once more after
 	// the teardown with the rest; may be nil.
 	OnStats func(now time.Time, s Stats)
@@ -265,6 +267,7 @@ type callState struct {
 	ready    <-chan struct{} // far's Ready; nil while there is no leg and once seen
 	accepted <-chan struct{} // outbound's accept; nil inbound and once seen
 	sounded  bool            // the far side's first sound in our Matrix track is logged
+	goesOn   bool            // CallOptions.BeforeLeave's answer
 
 	notification id.EventID                // our ring, "" if none was sent
 	members      map[string]rtc.CallMember // others' call.member state: state key → the newest event seen
@@ -368,7 +371,7 @@ func (r *callState) attach(leg FarLeg, accepted <-chan struct{}) {
 }
 
 // run runs the call to its end: the start notice, setup (which reports whether the
-// call goes on), the loop, BeforeTeardown, the teardown and the end notice.
+// call goes on), the loop, the teardown and the end notice.
 func (r *callState) run(start string, events <-chan *event.Event, setup func() bool) Outcome {
 	if !r.o.NoStartNotice {
 		r.notice(r.ctx, "start", start)
@@ -379,9 +382,6 @@ func (r *callState) run(start string, events <-chan *event.Event, setup func() b
 		}
 	})
 	// Every way out of setup and loop has decided the result, a panic too.
-	if r.o.BeforeTeardown != nil {
-		r.guarded(func() { r.o.BeforeTeardown(r.out) })
-	}
 	r.teardown()
 	r.guarded(func() {
 		kind, text := r.dir.endNotice()
@@ -897,6 +897,9 @@ func (r *callState) teardown() {
 			r.hangupFar(reason)
 		}
 	})
+	if r.o.BeforeLeave != nil {
+		r.guarded(func() { r.goesOn = r.o.BeforeLeave(r.out) })
+	}
 	if r.call != nil {
 		r.guarded(func() { r.call.Hangup(reason) })
 	}

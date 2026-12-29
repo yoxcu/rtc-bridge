@@ -730,6 +730,8 @@ type fakeCall struct {
 	hangup func() // runs at the start of Hangup, if set (may block)
 	env    *env   // its lost, silent and changed
 
+	handedOver atomic.Bool
+
 	done     chan struct{}
 	once     sync.Once
 	mu       sync.Mutex
@@ -769,6 +771,7 @@ func (c *fakeCall) EndReason() string {
 	defer c.mu.Unlock()
 	return c.reason
 }
+func (c *fakeCall) HandOver() { c.handedOver.Store(true) }
 func (c *fakeCall) Hangup(reason string) {
 	c.mu.Lock()
 	c.hungUpAt = time.Now()
@@ -778,7 +781,9 @@ func (c *fakeCall) Hangup(reason string) {
 		hangup()
 	}
 	c.once.Do(func() {
-		_, _ = c.cli.SendStateEvent(context.Background(), c.room, rtc.CallMemberEventType, c.key, map[string]any{})
+		if !c.handedOver.Load() {
+			_, _ = c.cli.SendStateEvent(context.Background(), c.room, rtc.CallMemberEventType, c.key, map[string]any{})
+		}
 		c.mu.Lock()
 		c.reason = reason
 		c.mu.Unlock()

@@ -141,11 +141,16 @@ func (r *callState) catchUp(events <-chan *event.Event, last id.EventID) {
 	}
 }
 
-// endedAfter is the end notices' text on an answered call's length.
-func (r *callState) endedAfter() string {
-	s := "ended after " + minSec(r.out.Ended.Sub(r.out.Answered))
-	if r.away() {
-		s += " (your connection was lost)"
+// endAnswered is an answered call's end notice; way is "to" or "from". It names no button for
+// getting back in: clients differ.
+func (r *callState) endAnswered(way string) (kind, text string) {
+	call := fmt.Sprintf("%s call %s %s", r.o.Network.Name, way, r.o.Peer)
+	after := minSec(r.out.Ended.Sub(r.out.Answered))
+	switch {
+	case r.goesOn:
+		return "left", "You left the " + call + " after " + after + ". It is still running: join this room's call to get back in."
+	case r.away():
+		after += " (your connection was lost)"
 	}
-	return s
+	return "end_answered", call + " ended after " + after
 }

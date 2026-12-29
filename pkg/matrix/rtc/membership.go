@@ -100,6 +100,12 @@ func join(ctx context.Context, cli *mautrix.Client, room id.RoomID, info *RoomIn
 	if m.delayID, err = m.schedule(ctx); err != nil {
 		return nil, err
 	}
+	// A membership that is still there, another call's of ours (Abandon) or a crashed run's: an
+	// identical join would be deduplicated into that event and expire with it. As a renewal,
+	// which js-sdk marks with created_ts too, it is a new event, and nobody sees us leave.
+	if there, err := m.present(ctx); err == nil && there {
+		m.content["created_ts"] = time.Now().UnixMilli()
+	}
 	// If this fails, the leave just scheduled clears whatever stale membership is left.
 	if err := m.sendJoin(ctx); err != nil {
 		if ctx.Err() != nil {
@@ -357,8 +363,9 @@ func (m *Membership) sendLeave(ctx context.Context) error {
 }
 
 // Abandon stops the keep-alive and cancels the delayed leave, leaving the membership
-// as it is: for when another instance on the same device, and so the same state key,
-// has taken over the call (lk.Room.Superseded), whose membership a Leave would clear.
+// as it is, for another holder of the same device, and so the same state key: an instance that
+// has taken over the call (lk.Room.Superseded), whose membership a Leave would clear, or our
+// next call in the room, whose Join then takes its place.
 func (m *Membership) Abandon(ctx context.Context) error {
 	return m.end(ctx, func() error {
 		if m.delayID == "" {
