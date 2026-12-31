@@ -526,7 +526,7 @@ var _ bridge.MatrixRoom = (*portalRoom)(nil)
 // repeat its last notice.
 func (r *portalRoom) Notice(ctx context.Context, text string) error {
 	if r.room.Group && r.unmark != nil && !r.kept {
-		text += ". " + groupLeaveHint
+		text += ". " + r.h.net.groupLeaveHint()
 	}
 	if r.record != nil && r.record.notice == text {
 		return nil
@@ -544,8 +544,11 @@ func (r *portalRoom) Notice(ctx context.Context, text string) error {
 // groupLeaveHint ends a group call's end notice: groupCallHow's leave step alone (the
 // notice ends every call, also one you just hung up on purpose), and why: Element shows a
 // call that goes on. That is true of every end, also when the group's own call runs on: while
-// you are in the Element call, no call of ours joins it (mayRing, replyInElementCall).
-const groupLeaveHint = "If you are still in the Element call, leave it: nobody from the group can join it any more."
+// you are in the Element call, no call of ours joins it (mayRing, replyInElementCall). It
+// names the network, as the group's members on Matrix can still join.
+func (n Network) groupLeaveHint() string {
+	return "If you are still in the Element call, leave it: nobody on " + n.Name + " can join it any more."
+}
 
 // JoinCall makes the portal callable first (a portal created before the fork lacks
 // the power levels; a group portal also until its next info sync, m8-plan D57), then
