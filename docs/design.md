@@ -1030,8 +1030,8 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     with the offer that a device gets when it connects during a call (D76); so nothing is kept in the database. That this offer also
     comes for a call we had left is not known.
   - **WhatsApp decides:** the library's `JoinGroupCall` asks it who is connected (`<lobby query="1">`) and then sends the same
-    `<accept>` as for a call that rings here. Nobody is rung. [From a WhatsApp Web capture and two other projects; not tried
-    by us.] The lobby also says whether it is a video call; in one without your camera we say 6, as in D84.
+    `<accept>` as for a call that rings here. Nobody is rung. [From a WhatsApp Web capture and two other projects; it
+    works live.] The lobby also says whether it is a video call; in one without your camera we say 6, as in D84.
   - **Over** (nobody but us connected, no roster, an error): a new call. **No usable answer within 5 s:** nobody is
     called and the notice says so; the hint is dropped, so that the next try, at once if you like, places a new call instead of
     failing for ever; the notice says that too.
@@ -1050,7 +1050,8 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
 - **D91 — the room keeps showing a group call that goes on without you** (2026-12-29). When you hung up in Element, all our
   memberships went, and Element showed the call as ended while the others were still in it. Now the bot stays in the room's
   call with a membership alone, no media, as the ring pulse has (`Hub.keepCall`), and leaves when WhatsApp's call is over.
-  Tested live with three people on 2026-12-31.
+  Tested live with three people on 2026-12-31, but not since two later changes: a join whose start is known no longer reads
+  our old membership first, and the library makes one new relay connection for who comes, not a second one after 12 s.
   - **The hangup means the same:** we leave WhatsApp's call at once. Only the room still shows it.
   - **One membership throughout,** so nobody sees the bot leave and come back. All our calls in a room have the same state key,
     so the next one takes the membership over: `MatrixCall.HandOver` stops the old keep-alive and cancels its delayed leave,
