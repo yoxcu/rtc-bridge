@@ -6,7 +6,7 @@ toolchain go1.27.2
 
 // Our fork of meowcaller: fixes that are not upstream, built on upstream whatsmeow (design
 // D1). Whatever imports pkg/wa needs the same line, as Go ignores a dependency's replace.
-replace github.com/purpshell/meowcaller => github.com/yoxcu/meowcaller v0.0.0-20261228002822-a2728917799a
+replace github.com/purpshell/meowcaller => github.com/yoxcu/meowcaller v0.0.0-20261231230928-c1455c838889
 
 require (
 	github.com/livekit/protocol v1.51.1-0.20260910121219-271d9cde3897
