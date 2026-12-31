@@ -754,8 +754,10 @@ func TestJoinGivenUp(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	f.on("PUT "+member, func(r fakeReq) (int, any) {
-		cancel() // the caller gives up; the homeserver goes on
-		return f.memberPUT(r)
+		code, body := f.memberPUT(r)
+		cancel() // the caller gives up before the homeserver's answer, which waits so that it cannot win
+		time.Sleep(20 * time.Millisecond)
+		return code, body
 	})
 	tk := tickers{make(chan time.Time)}
 	if _, err := join(ctx, f.client(), room, &RoomInfo{Version: "10"}, svc, IntentAudio, time.Time{}, zerolog.Nop(), tk.new); !errors.Is(err, context.Canceled) {
