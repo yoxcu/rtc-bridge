@@ -21,8 +21,8 @@ import (
 // dial by its size, the masking of meowcaller's errors, and what a Leg reads from a
 // call's group roster; the people of such a call are people.go's.
 
-// dialer is what Dial, DialGroup, GroupCallOver and GroupCallTargets use of meowcaller's client (an
-// interface so the dispatch is testable without a live session).
+// dialer is what Dial, DialGroup, GroupCallOver and GroupCallTargets use of meowcaller's
+// client (an interface so the dispatch is testable without a live session).
 type dialer interface {
 	CallWithOptions(ctx context.Context, target string, opts meowcaller.CallOptions) (*meowcaller.Call, error)
 	GroupCallWithOptions(ctx context.Context, targets []string, opts meowcaller.GroupCallOptions) (*meowcaller.Call, error)

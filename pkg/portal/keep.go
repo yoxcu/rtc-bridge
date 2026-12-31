@@ -24,11 +24,11 @@ type keptCall struct {
 }
 
 // keepCall shows the group call that you hung up as running for as long as the others are in
-// it, so that the room offers to join it, and reports whether it does: the bot joins the
-// room's call again, with a membership alone. It runs before pr's call leaves the room and
-// takes that call's place, so the room's call never ends: Element Web would show it as ended
-// for good. Not after a lost connection: your client may rejoin by itself, without a ring,
-// which nothing would tell from your join then (awaitPress).
+// it, so that the room offers to join it, and reports whether it does: the bot stays in the
+// room's call with a membership alone. That takes the place of the membership of pr's call,
+// so the room's call never ends: Element Web would show it as ended for good. Not after a lost
+// connection: your client may rejoin by itself, without a ring, which nothing would tell from
+// your join then (awaitPress).
 func (h *Hub) keepCall(pr *portalRoom, video bridge.VideoMode, out bridge.Outcome) bool {
 	l, room, log := pr.l, pr.room, pr.log
 	sess, ok := l.sess.(GroupSession)

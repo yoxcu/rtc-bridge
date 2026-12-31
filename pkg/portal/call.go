@@ -361,7 +361,8 @@ func (h *Hub) awaitPress(ctx context.Context, l *login, room Room, p *pending, r
 	l.wg.Add(1)
 	h.mu.Unlock()
 	video, people := h.videoModes(room, s.limit(bridge.OutgoingVideo(rtc.IntentVideo)))
-	log = log.With().Stringer("people_video_mode", people).Int("members", len(targets)).Bool("only_running", runs && targets == nil).Logger()
+	log = log.With().Stringer("people_video_mode", people).Int("members", len(targets)).
+		Bool("only_running", runs && targets == nil).Logger()
 	log.Info().Stringer("setting", s).Stringer("video_mode", video).
 		Msg("outbound trigger: calling the group on " + h.net.Name)
 	go h.runOutbound(l, room, c, p, targets, video, people, log)
@@ -506,8 +507,9 @@ type portalRoom struct {
 	call   bridge.MatrixCall
 	unmark func()
 	kept   bool
-	// since is when the room's group call began, for all our memberships in it: with JoinCall,
-	// or before the kept call whose place that took. Zero in a DM portal.
+	// since is when the room's group call began, the created_ts of all our memberships in it:
+	// JoinCall sets it, to now or to that of the kept call whose place it takes (keptCall.since).
+	// Zero in a DM portal.
 	since time.Time
 
 	mu     sync.Mutex
@@ -518,8 +520,9 @@ var _ bridge.MatrixRoom = (*portalRoom)(nil)
 
 // Notice posts the core's end notice (the portal's calls have no start notice). In a group
 // portal it says to leave the Element call, which Element Call never does by itself there
-// and which makes the next `!wa call` refuse and the call button do nothing (m8-plan D55, D50); not if we never
-// joined that call, so nobody was rung there, nor if the group call goes on and the room shows it. An incoming call that is offered again does not
+// and which makes the next `!wa call` refuse and the call button do nothing (m8-plan D55,
+// D50); not if we never joined that call, so nobody was rung there, nor if the group call goes
+// on and the room keeps showing it (D91). An incoming call that is offered again does not
 // repeat its last notice.
 func (r *portalRoom) Notice(ctx context.Context, text string) error {
 	if r.room.Group && r.unmark != nil && !r.kept {

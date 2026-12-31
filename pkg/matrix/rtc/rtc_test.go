@@ -1081,11 +1081,14 @@ func TestJoinSince(t *testing.T) {
 	f := callHS(t)
 	since := time.Now().Add(-5 * time.Hour) // longer ago than memberExpires
 	for range 2 {
-		before := time.Now().UnixMilli()
+		n, before := f.count(), time.Now().UnixMilli()
 		m, err := join(context.Background(), f.client(), room, &RoomInfo{Version: "10"}, svc, IntentAudio, since,
 			zerolog.Nop(), tickers{make(chan time.Time)}.new)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if k := keys(f.since(n)); !reflect.DeepEqual(k[:3], []string{list, sched, "PUT " + member}) {
+			t.Errorf("requests %v", k)
 		}
 		var sent struct {
 			CreatedTS int64 `json:"created_ts"`

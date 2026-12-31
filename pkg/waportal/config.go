@@ -18,8 +18,9 @@ calls:
     hold_pause_media: true
     # WhatsApp group calls from group portals: Element's call button in a group portal calls the group on WhatsApp;
     # "!wa call" rings you there first, and your answer calls the group as a voice call. With multi, a call that
-    # someone else starts in the group rings you there too; while it rings (up to 90 s), another incoming call rings on your phone only. Not in group portals
-    # shared with another Matrix user's login or with a relay.
+    # someone else starts in the group rings you there too; while it rings (up to 90 s), another incoming call rings on
+    # your phone only. If you hang up and the others go on, the room keeps showing the call: joining it there takes you
+    # back in and rings nobody. Not in group portals shared with another Matrix user's login or with a relay.
     group_calls:
         # The Matrix users whose logins have group calls, e.g. ["@you:example.com"]. Empty = nobody: group
         # portals stay as they are. The bridge allows call memberships and call declines in their group portals for

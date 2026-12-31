@@ -276,7 +276,8 @@ text.
    via `POST /_matrix/client/unstable/org.matrix.msc4140/delayed_events/{id}/restart` (both versions), and read
    our call.member back; on 404 `M_NOT_FOUND` or an empty member: reschedule and re-send the join.
 On leave: `POST .../delayed_events/{id}/send` (an overwrite does **not** cancel a delayed event in Synapse). When
-LiveKit kicked us for a duplicate identity, cancel instead of send (the other instance owns the membership).
+LiveKit kicked us for a duplicate identity, or our next call in the room takes the membership over (D91), cancel instead of
+send: the other one owns the membership.
 Verified locally on 1.157.2 (M2): keep-alive, clean leave, SIGKILL → member cleared ~18 s later, kill + instant
 restart → stale leave cancelled and the new membership survives.
 A human's leave by itself does not say whether they hung up or were lost: D75.
@@ -915,7 +916,8 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
   - **It must not ring a whole group by accident.** So not for: a room with a call or a ring (you join that one, also while
     it is held, D75); a renewed membership (js-sdk writes `created_ts` only then), which is all that a bridge started
     meanwhile sees of an old one; a second device while the first is in the call; a late answer to a ring (its notice
-    stays); and a membership without its ring notification.
+    stays); and a membership without its ring notification, unless it joins a call that we keep in the room, which rings
+    nobody (D91).
   - **A press is told from a rejoin by its ring notification** (`Hub.awaitPress`; it replaces, since 2026-12-27, a minute
     without the button after every leave outside a call of ours). Element rejoins by itself after a lost connection, with
     a membership like a new one, and after a call our bot is no longer in LiveKit to see whether you hung up. But js-sdk
@@ -1045,30 +1047,32 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
     call, though one could join its running call. The button and `!wa call` give the same notice, which does not say that the
     call has ended.
   - **Redundant, kept:** `Session.offers` also holds a call's group, but `admit` consumes it, and it is about one offer's age and kind.
-- **D91 — the room keeps showing a group call that goes on without you** (2026-12-29). After you hung up in Element, all our
+- **D91 — the room keeps showing a group call that goes on without you** (2026-12-29). When you hung up in Element, all our
   memberships went, and Element showed the call as ended while the others were still in it. Now the bot stays in the room's
-  call with a membership alone, no media, as the ring pulse does (`Hub.keepCall`), and leaves when WhatsApp's call is over.
+  call with a membership alone, no media, as the ring pulse has (`Hub.keepCall`), and leaves when WhatsApp's call is over.
+  Tested live with three people on 2026-12-31.
   - **The hangup means the same:** we leave WhatsApp's call at once. Only the room still shows it.
-  - **One membership throughout** (after the first live test, where the bot visibly left and came back). All our calls in a room
-    have the same state key, so the next one takes the membership over: `MatrixCall.HandOver` stops the old keep-alive and cancels
-    its delayed leave, and the next join overwrites the event. Both ways: the ended call to the kept one
-    (`CallOptions.BeforeLeave`, after WhatsApp's hangup and before the people's tiles go) and the kept one to the call that goes
-    back in (`Hub.takeKept`). The old sweep marker goes after the new one is written. If the new join fails, the membership is
-    emptied at once. Over an existing membership `rtc.Join` writes `created_ts`, as js-sdk's renewals do: Synapse would keep
-    an identical event, and its 4 h would run on from the first call. A kept call that is already leaving is waited for.
-  - **The call's start stays** (after the second live test: Element's timer began again at each hangup). Element Web shows the age of
-    the oldest membership (`memberships[0].createdTs()`), and yours is a new one each time. So all our memberships in a group call,
-    the people's tiles included as the bot's own one hides behind them, carry its start as `created_ts` (`portalRoom.since`, through
-    `keptCall.since` to the call that goes back in). `expires` counts from `created_ts` in js-sdk and ruma, so it grows by the time
-    since the start: a membership still expires 4 h after its join.
-    - **Nothing else hangs on the oldest membership:** js-sdk's `getTransport` ignores it (`multi_sfu`), key distribution compares `created_ts` only per device (and our rooms are unencrypted), and the ring goes out only
-      into an empty call. The delayed leave does not read the content. The members' order changes: ours come before yours.
-    - **Limits:** the start is our own join, so the timer may jump by the moment between your press and that. Our tiles are now the
-      oldest members, also in the first call when the bot joined before you.
-  - **Element Web's call entry in the chat** stays "ongoing" only because of that. It ties the entry (the ring notification) to the
-    room's session: when the last membership goes, it forgets the entry, and for a new session it waits for a notification that
-    references the new membership (`LatestRtcNotificationEventStore`). Joining again after a gap therefore never brought it back,
-    and a new notification would notify everyone and add a second entry.
+  - **One membership throughout,** so nobody sees the bot leave and come back. All our calls in a room have the same state key,
+    so the next one takes the membership over: `MatrixCall.HandOver` stops the old keep-alive and cancels its delayed leave,
+    and the next join overwrites the event. Both ways: from the ended call to the kept one (`CallOptions.BeforeLeave`, after
+    WhatsApp's hangup and before the people's tiles go) and from the kept one to the call that goes back in (`Hub.takeKept`).
+    The old sweep marker goes after the new one is written. If the new join fails, the membership is emptied at once. A kept
+    call that is already leaving is waited for.
+  - **The call's start stays.** Element Web's timer shows the age of the oldest membership (`memberships[0].createdTs()`), and
+    yours is a new one each time. So all our memberships in a group call, the people's tiles included as the bot's own one
+    hides behind them, carry its start as `created_ts`. It has one owner at a time: the call's `portalRoom.since`, then
+    `keptCall.since`, then the call's that goes back in. `expires` counts from `created_ts` in js-sdk and ruma, so it grows by
+    the time since the start: a membership still expires 4 h after its join.
+    - Nothing else hangs on the oldest membership: js-sdk's `getTransport` ignores it (`multi_sfu`), key distribution compares
+      `created_ts` only per device (and our rooms are unencrypted), and the ring goes out only into an empty call. The
+      members' order changes: ours come before yours.
+    - Limits: the start is our own join, so the timer may jump by the moment between your press and that.
+    - Without a start (1:1 calls) `rtc.Join` writes `created_ts` only over a membership that is still there, a crashed run's:
+      Synapse would keep an identical event, and its 4 h would run on from the first join.
+  - **Element Web's call entry in the chat** stays "ongoing" only because the membership never goes. It ties the entry (the
+    ring notification) to the room's session: when the last membership goes, it forgets the entry, and for a new session it
+    waits for a notification that references the new membership (`LatestRtcNotificationEventStore`). Joining again after a
+    gap would not bring it back, and a new notification would notify everyone and add a second entry.
   - **The notice** says "You left the WhatsApp call to X after 0:19. It is still running: join this room's call to get back in."
     It names no button, as clients differ. None follows when the call is really over: the room's call goes away then, and a
     message about a call that you left yourself would only notify you.
@@ -1078,11 +1082,12 @@ packets with three connected; its `<video>` stanzas have one. (Whether the packe
   - **Joining it is a press without a ring:** Element Call rings only if nobody is in the call when it joins (js-sdk), so
     `awaitPress` does not wait for the ring notification then. Such a join only ever goes into the running call (`DialGroup`
     without targets): if that is over, nobody is called, and the notice says so.
-  - **Not after a lost connection, or an end that you did not ask for** (the silence watchdog, an error): your client is often still in
-    the room's call then, and the bot in it would hide that nothing is bridged any more. After a lost connection it may also rejoin by itself, without a ring, and nothing
-    would tell that from a join of yours (D83). The room shows the call as ended then, and a press goes back in, as before.
-  - **The bot's tile** has no media until we are back in WhatsApp's call: Element Call shows it as waiting for media. Element Call
-    does not close by itself in a group's room, so the membership does not hold it open.
+  - **Not after a lost connection, or an end that you did not ask for** (the silence watchdog, an error): your client is often
+    still in the room's call then, and the bot in it would hide that nothing is bridged any more. After a lost connection it
+    may also rejoin by itself, without a ring, and nothing would tell that from a join of yours (D83). The room shows the call
+    as ended then, and a press goes back in, as before.
+  - **The bot's tile** has no media until we are back in WhatsApp's call: Element Call shows it as waiting for media. Element
+    Call does not close by itself in a group's room, so the membership does not hold it open.
   - **Only calls you were in.** Showing one that others started and you never joined would need another trigger, not another
     mechanism; not done.
 

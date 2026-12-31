@@ -26,6 +26,7 @@ Neither the mautrix project, WhatsApp, Signal nor Element is involved in it.
 - When your connection drops, the call is held for a while so that you can come back.
 - `!wa call` starts a WhatsApp voice call; Element Web offers only the video button in bridged rooms.
 - WhatsApp group calls are off until you list users in the config. Calling a group rings **every** member's phone.
+- If you leave a group call and the others go on, the room keeps showing it, so that you can go back in.
 
 This is a young project, tried by a few people on one server. The newest parts of group video have only been tested
 against simulated phones.

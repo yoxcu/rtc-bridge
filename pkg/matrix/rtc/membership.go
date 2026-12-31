@@ -102,12 +102,14 @@ func join(ctx context.Context, cli *mautrix.Client, room id.RoomID, info *RoomIn
 	if m.delayID, err = m.schedule(ctx); err != nil {
 		return nil, err
 	}
-	// A membership that is still there, another call's of ours (Abandon) or a crashed run's: an
-	// identical join would be deduplicated into that event and expire with it. As a renewal,
-	// which js-sdk marks with created_ts too, it is a new event, and nobody sees us leave.
 	now := time.Now()
-	if there, err := m.present(ctx); err == nil && there && since.IsZero() {
-		since = now
+	if since.IsZero() {
+		// Over a membership that is still there, another call's of ours (Abandon) or a crashed
+		// run's, an identical join would be deduplicated into that event and expire with it.
+		// created_ts, which js-sdk's renewals have too, makes it a new one.
+		if there, err := m.present(ctx); err == nil && there {
+			since = now
+		}
 	}
 	if !since.IsZero() {
 		// The expiry counts from created_ts, and is to be memberExpires from now all the same.
