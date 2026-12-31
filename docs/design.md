@@ -583,8 +583,16 @@ leg per call (G2, §3).
   dial timeout.
 - **D54 — group facts come from whatsmeow's events in `preHandle`**, never from a meowcaller change.
 - **D55 — labels:** the bot posts the notices; a group call is named by the portal's name, never by a person; its end
-  notice adds "If you are still in the Element call, leave it." (Element Call does not leave by itself in groups), unless
-  the call goes on and the room keeps showing it (D91).
+  notice adds "If you are still in the Element call, leave it: nobody from the group can join it any more." (Element
+  Call does not leave by itself in groups), unless the call goes on and the room keeps showing it (D91).
+  - **Why only a notice** (2027-01-01; read in the clients' source, not tried). In a 1:1 room Element Web starts Element Call
+    with an intent for direct chats, which leaves once all other users have left (`autoLeaveWhenOthersLeft`). In other rooms it
+    does not, and nothing in the room can change that. Emptying your membership makes js-sdk join again at once; without a
+    LiveKit connection Element Call shows "reconnecting"; marking the room as a direct chat would also skip the lobby (D83).
+  - **What you can set yourself:** Element Call takes `autoLeave=true` from its URL. In Element Web that is this device's
+    developer setting `elementCallUrl`: `https://<your Element Web>/widgets/element-call/?autoLeave=true`. It is for all
+    rooms. Our memberships already say the right thing for it: they stay during the hold (D75) and in a kept call (D91), and
+    another Matrix user keeps the call open. A restart of the bridge would end the call in Element too.
 - **D56 — the log rule for groups.** `Session.LogJID` masks a group JID and any unknown server; meowcaller takes it
   as its JID formatter (clone commit S1c) and picks a member's LID first (S1d); meowcaller's dial errors reach logs
   and notices through one masking error, a failed Matrix request's (its URL names the ghost) through
