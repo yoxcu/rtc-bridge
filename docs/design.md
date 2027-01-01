@@ -527,7 +527,8 @@ calls (D42). The probes: `docs/m7.md` blocks 0 and 1. Each probe's answer lands 
     live on 2026-12-31 in two calls back to back, is the capacity of our link in WhatsApp's "fast RR", an element in the
     header of our own video packets: 640x424 after 5.7 s with it, 320x212 for the whole call without. meowcaller's next
     version measures and sends it (its `datasheets/fast-rr.md`), in 1:1 calls while our camera is on; the pin here does
-    not have it yet, and the measured value has not run live.
+    not have it yet. The measured value has not run live, and it does not see a rate limit that lets bursts pass before
+    a queue builds: the pin moves only after live calls on slow links of both kinds that the datasheet names.
   - **What the log shows,** in 1:1 calls only, until one turns into a group call: `whatsapp video size` at the first and
     each new size (`size`, `was`), and every 10 s of picture `whatsapp video received`: `fps` and `kbps` of the pictures
     we got, and of our latest report `reported_kbps` and `reported_loss` (0 to 1). The last two are missing while there
