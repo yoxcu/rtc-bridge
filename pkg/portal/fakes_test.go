@@ -76,6 +76,7 @@ var (
 	noticeCallEnded         = waNet.noticeCallEnded()
 	noticeSettingUnreadable = waNet.noticeSettingUnreadable()
 	noticeCallsOff          = waNet.noticeCallsOff
+	groupLeaveHint          = waNet.groupLeaveHint()
 	noticeRejoined          = waNet.noticeRejoined
 	noticeGroupCallEnded    = waNet.noticeGroupCallEnded
 	replyInElementCall      = waNet.replyInElementCall
